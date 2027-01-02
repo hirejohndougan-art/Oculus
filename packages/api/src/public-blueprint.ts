@@ -33,7 +33,7 @@ import {
   type Settings,
   type WidgetElement,
 } from "@oculus/core/blueprint";
-import type { MenuLink, SitePage, ThemeFont } from "@oculus/core";
+import type { SiteMenuLink, SitePage, ThemeFont } from "@oculus/core";
 import { fontStack } from "./public-fonts.js";
 import { isShown, pictureSrc } from "./public-sites.js";
 import { pt } from "./public-words.js";
@@ -72,7 +72,7 @@ export function blueprintAsset(file: string): string | undefined {
 export interface Shown {
   /** The site's language, for the words before who holds a picture (S-2760). */
   readonly language?: string | undefined;
-  readonly href: (link: MenuLink) => string | undefined;
+  readonly href: (link: SiteMenuLink) => string | undefined;
   readonly images: ReadonlyMap<string, PageImage>;
   readonly media: ReadonlyMap<string, PageMedia>;
   readonly records: ReadonlySet<string>;

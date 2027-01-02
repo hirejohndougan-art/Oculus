@@ -2275,7 +2275,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "create_site",
     description:
-      "Makes a new site in the organization (system managers only). publicPath is the name in its public address on shared hosting (<admin address>/<publicPath>/): lower-case letters, digits and single hyphens, at most 40; left out, one is made from the site's name; null for none.",
+      "Makes a new site in the organization (system managers only). publicPath is the name in its public address on shared hosting (<admin address>/<publicPath>/): lower-case letters, digits and single hyphens, at most 40; left out, one is made from the site's name; null for none. First ask the person which look it should have, from list_themes' choices; once it is made, save that with save_site_theme_draft and publish only the theme. Without one it has the usual gray and orange look.",
     input_schema: schema(
       {
         name: { type: "string" },

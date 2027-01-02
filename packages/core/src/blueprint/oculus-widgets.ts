@@ -8,6 +8,7 @@
  * record is chosen as a link is, by its name. Each is a block (site-pages.ts), read here from its
  * settings, so today's rules and drawing apply to it unchanged.
  */
+import type { MenuLink } from "../site-menus.js";
 import type { RandomKind, SitePageBlock } from "../site-pages.js";
 import { SETTING_BLOCKS, WIDGETS } from "./data.js";
 import type { LinkValue, Setting, SettingBlock, Settings, WidgetInfo } from "./types.js";
@@ -88,16 +89,47 @@ const content = (label: string, ...controls: Setting[]): SettingBlock => ({
   controls,
 });
 
+/** A long row of cards is a long way to scroll on a phone (S-3720). */
+const SHORT_LIST: Setting = {
+  name: "short_list",
+  type: "switch",
+  label: "Show only the first three",
+  responsive: true,
+  selectors: { "{{WRAPPER}} li:nth-child(n+4)": "display: none;" },
+};
+
+const EMPTY_SWITCH: Setting = {
+  name: "hide_empty",
+  type: "switch",
+  label: "Hide it while it has nothing to show",
+  description:
+    "Visitors see it once something in it has content, such as a published record or exhibit, or words in place of a blank in [square brackets].",
+};
+
 const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
-  "recently-added": content("Recently added", HEADING, {
-    name: "count",
-    type: "number",
-    label: "How many to show",
-    default: 6,
-    min: 1,
-    max: 12,
-    step: 1,
-  }),
+  // What a section does on the public page (S-3720): a new site's home page uses both.
+  "own-section-shown": {
+    id: "own-shown",
+    tab: "advanced",
+    label: "On the public page",
+    controls: [
+      EMPTY_SWITCH,
+      {
+        name: "over_title",
+        type: "switch",
+        label: "Hide the page's title above it",
+        description:
+          "Only when this is the page's first section. Screen readers still say the title.",
+      },
+    ],
+  },
+  "own-box-shown": {
+    id: "own-shown",
+    tab: "advanced",
+    label: "On the public page",
+    controls: [EMPTY_SWITCH],
+  },
+  "recently-added": content("Recently added", HEADING, howMany(6, 12), SHORT_LIST),
   "browse-by-decade": content("Browse by decade", HEADING),
   "collections-list": content("Collections", HEADING),
   "people-list": content("People", HEADING, {
@@ -334,20 +366,26 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     description: `Up to ${String(BLOCK_LIMITS.frames)}. A record shows once it's public and has a picture.`,
     fields: [record("record", "Record", "")],
   }),
-  "random-items": content("Random items", HEADING, howMany(6, BLOCK_LIMITS.random), {
-    name: "kind",
-    type: "select",
-    label: "Only",
-    default: "",
-    options: {
-      "": "Any kind of record",
-      object: "Items",
-      archival_unit: "Archives",
-      agent: "People and organizations",
-      place: "Places",
-      event: "Events",
+  "random-items": content(
+    "Random items",
+    HEADING,
+    howMany(6, BLOCK_LIMITS.random),
+    {
+      name: "kind",
+      type: "select",
+      label: "Only",
+      default: "",
+      options: {
+        "": "Any kind of record",
+        object: "Items",
+        archival_unit: "Archives",
+        agent: "People and organizations",
+        place: "Places",
+        event: "Events",
+      },
     },
-  }),
+    SHORT_LIST,
+  ),
   "featured-record": content(
     "Featured record",
     record("record", "Record", "It shows once it's public."),
@@ -540,7 +578,19 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
 ]);
 
 /** Every widget there is, Blueprint's and Oculus's own. */
-export const ALL_WIDGETS: Readonly<Record<string, WidgetInfo>> = { ...WIDGETS, ...OCULUS_WIDGETS };
+export const ALL_WIDGETS: Readonly<Record<string, WidgetInfo>> = {
+  ...WIDGETS,
+  ...withShown("section", "own-section-shown"),
+  ...withShown("inner-section", "own-box-shown"),
+  ...withShown("container", "own-box-shown"),
+  ...OCULUS_WIDGETS,
+};
+
+/** One of Blueprint's own layout elements with Oculus's settings after its own (S-3720). */
+function withShown(name: string, block: string): Readonly<Record<string, WidgetInfo>> {
+  const info = WIDGETS[name];
+  return info === undefined ? {} : { [name]: { ...info, sections: [...info.sections, block] } };
+}
 
 export function settingBlock(name: string): SettingBlock | undefined {
   if (Object.hasOwn(OWN_BLOCKS, name)) return OWN_BLOCKS[name];
@@ -661,7 +711,7 @@ export function ownBlock(widgetType: string, s: Settings): SitePageBlock | undef
     case "video": {
       const video = videoOf(text(s.address));
       const title = text(s.title);
-      const transcript = (s.transcript as LinkValue | undefined)?.link;
+      const transcript = (s.transcript as LinkValue | undefined)?.link as MenuLink | undefined;
       return video === undefined || title === ""
         ? undefined
         : { type: "video", ...video, title, ...(transcript === undefined ? {} : { transcript }) };

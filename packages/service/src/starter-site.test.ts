@@ -94,6 +94,15 @@ async function org() {
   return { id, as: { organizationId: id, actor: actorOf(folks.root) } };
 }
 
+/** Publishes, saying yes to the blanks a new site still has (S-3740). */
+async function publishAnyway(as: unknown, siteId: unknown) {
+  const asked = await service.publishSiteDesign(as, siteId);
+  if (asked.ok || !asked.issues.every((i) => i.path[1] === "blank_left")) return asked;
+  return service.publishSiteDesign(as, siteId, {
+    confirm: asked.issues.map((i) => ({ code: i.path[1], key: i.path[2] })),
+  });
+}
+
 /** Every text of a page with its square brackets gone, as if the blanks were filled in. */
 function filledIn(value: unknown): unknown {
   if (typeof value === "string") return value.replace(/[[\]]/g, "");
@@ -110,6 +119,7 @@ describe("createSite with the starter page set (S-195)", () => {
     );
     const draft = ok(await service.readSiteDesignDraft(o.as, site.id));
     expect(draft.pages?.pages.pages.map((p) => p.address)).toEqual([
+      "/",
       "/about",
       "/our-collections",
       "/research",
@@ -130,10 +140,29 @@ describe("createSite with the starter page set (S-195)", () => {
     expect((await readSiteMenus(s.owner, o.id, site.id)).version).toBe(0);
   });
 
+  it("warns of the blanks still there before they go public, then allows it (S-3740)", async () => {
+    const o = await org();
+    const site = ok(await service.createSite(o.as, { name: "Invented depot" }, { starter: true }));
+    const asked = await service.publishSiteDesign(o.as, site.id);
+    if (asked.ok) throw new Error("it published without asking");
+    expect(asked.issues.every((i) => i.code === "needs_confirmation")).toBe(true);
+    expect(asked.issues.map((i) => i.message).join("\n")).toMatch(
+      /Page "Contact" \(\/contact\).*\[Phone number\][\s\S]*Footer .*\[Your organization's name\]/,
+    );
+    expect((await readSitePages(s.owner, o.id, site.id)).version).toBe(0);
+    expect((await publishAnyway(o.as, site.id)).ok).toBe(true);
+    const live = await readSitePages(s.owner, o.id, site.id);
+    expect(live.version).toBe(1);
+    // Said and accepted: a menu published later doesn't ask about them again.
+    const menus = ok(await service.readSiteMenus(o.as, site.id));
+    ok(await service.saveSiteMenusDraft(o.as, site.id, menus.menus, { expectedVersion: 0 }));
+    expect((await service.publishSiteDesign(o.as, site.id)).ok).toBe(true);
+  });
+
   it("publishes like any other draft", async () => {
     const o = await org();
     const site = ok(await service.createSite(o.as, { name: "Invented museum" }, { starter: true }));
-    const published = await service.publishSiteDesign(o.as, site.id);
+    const published = await publishAnyway(o.as, site.id);
     expect(published.ok, JSON.stringify(published)).toBe(true);
     const live = await readSitePages(s.owner, o.id, site.id);
     expect(live.version).toBe(1);
@@ -146,22 +175,22 @@ describe("createSite with the starter page set (S-195)", () => {
     const drafted = async () => ok(await service.readSiteDesignDraft(o.as, site.id)).pages;
     const live = async () => ok(await service.readSitePages(o.as, site.id)).pages.pages;
     const legal = ["/privacy", "/terms-of-use", "/accessibility"];
-    expect(ok(await service.publishSiteDesign(o.as, site.id)).published).toContain("pages");
+    expect(ok(await publishAnyway(o.as, site.id)).published).toContain("pages");
     // Live: everything else. In the draft: all of it, over what is live now.
     expect((await live()).some((p) => legal.includes(p.address) || p.draft === true)).toBe(false);
-    expect(await live()).toHaveLength(9);
+    expect(await live()).toHaveLength(10);
     const waiting = await drafted();
-    expect(waiting?.pages.pages).toHaveLength(12);
+    expect(waiting?.pages.pages).toHaveLength(13);
     expect(waiting?.basedOn).toBe(1);
     // Only drafts are left: publishing again changes nothing, and says why.
-    const again = await service.publishSiteDesign(o.as, site.id);
+    const again = await publishAnyway(o.as, site.id);
     expect(again.ok ? [] : again.issues.map((i) => i.code)).toEqual(["nothing_to_publish"]);
     expect((await drafted())?.version).toBe(waiting?.version);
     // Another part still publishes with them waiting.
     const menus = ok(await service.readSiteMenus(o.as, site.id));
     ok(await service.saveSiteMenusDraft(o.as, site.id, menus.menus, { expectedVersion: 0 }));
-    expect(ok(await service.publishSiteDesign(o.as, site.id)).published).toEqual(["menus"]);
-    expect((await drafted())?.pages.pages).toHaveLength(12);
+    expect(ok(await publishAnyway(o.as, site.id)).published).toEqual(["menus"]);
+    expect((await drafted())?.pages.pages).toHaveLength(13);
     // Marked as ready with its blanks left, a legal page is still refused.
     const save = async (change: (page: SitePage) => SitePage) => {
       const now = await drafted();
@@ -180,12 +209,12 @@ describe("createSite with the starter page set (S-195)", () => {
         Object.entries(page).filter(([key]) => key !== "draft"),
       ) as unknown as SitePage;
     await save(ready);
-    const blanks = await service.publishSiteDesign(o.as, site.id);
+    const blanks = await publishAnyway(o.as, site.id);
     expect(blanks.ok).toBe(false);
     expect((await live()).some((p) => p.address === "/privacy")).toBe(false);
     // Filled in, it goes live; the other two wait on.
     await save((page) => filledIn(page) as SitePage);
-    ok(await service.publishSiteDesign(o.as, site.id));
+    ok(await publishAnyway(o.as, site.id));
     expect((await live()).filter((p) => legal.includes(p.address)).map((p) => p.address)).toEqual([
       "/privacy",
     ]);
@@ -218,7 +247,7 @@ describe("createSite with the starter page set (S-195)", () => {
       );
     };
     ok(await save([about, visit]));
-    const refused = await service.publishSiteDesign(o.as, site.id);
+    const refused = await publishAnyway(o.as, site.id);
     expect(refused.ok ? [] : refused.issues.map((i) => [i.path, i.code])).toEqual([
       [["pages", "pages", 0], "links_to_draft"],
     ]);
@@ -227,7 +256,7 @@ describe("createSite with the starter page set (S-195)", () => {
         [about, { ...visit, draft: undefined }].map((p) => JSON.parse(JSON.stringify(p)) as object),
       ),
     );
-    ok(await service.publishSiteDesign(o.as, site.id));
+    ok(await publishAnyway(o.as, site.id));
     const back = await save([
       { ...about, draft: true },
       { ...visit, draft: true },
@@ -291,7 +320,7 @@ describe("createSite with the starter page set (S-195)", () => {
       expect(await change((d) => delete about(d)?.locks)).toHaveLength(3);
     };
     await attempts();
-    ok(await service.publishSiteDesign(o.as, site.id));
+    ok(await publishAnyway(o.as, site.id));
     await attempts();
 
     // Moved, reworded and added to, and an ordinary page taken away: all fine.
@@ -301,7 +330,7 @@ describe("createSite with the starter page set (S-195)", () => {
         Object.assign(about(d) ?? {}, { title: "About our society" });
       }),
     ).toEqual([]);
-    ok(await service.publishSiteDesign(o.as, site.id));
+    ok(await publishAnyway(o.as, site.id));
     const live = ok(await service.readSitePages(o.as, site.id)).pages;
     expect(live.pages.some((p) => p.title === "About our society" && p.locks?.length === 3)).toBe(
       true,
@@ -349,7 +378,7 @@ describe("createSite with the starter page set (S-195)", () => {
     const words = { type: "text", paragraphs: ["Call us."] };
     const old = { id, title: "Contact", address: "/contact" };
     expect(await save({ ...old, blocks: [words, { type: "form", kind: "contact" }] })).toEqual([]);
-    ok(await service.publishSiteDesign(o.as, site.id));
+    ok(await publishAnyway(o.as, site.id));
     const live = ok(await service.readSitePages(o.as, site.id)).pages;
     expect(live.pages[0]).not.toHaveProperty("locks");
     expect(await save({ ...old, blocks: [words] })).toEqual(["Contact form"]);
@@ -357,7 +386,7 @@ describe("createSite with the starter page set (S-195)", () => {
     expect(await save(page([text("texta01")]))).toEqual(["Contact form"]);
     expect(await save(page([form]))).toEqual([]);
     expect(await save(page([form, text("texta01"), text("textb01")]))).toEqual([]);
-    ok(await service.publishSiteDesign(o.as, site.id));
+    ok(await publishAnyway(o.as, site.id));
     // Marked, taken back while it is a draft, marked again and published: then it stays.
     const locks = [{ id: "texta01", name: "Contact details" }];
     const all = [text("texta01"), form];
@@ -365,7 +394,7 @@ describe("createSite with the starter page set (S-195)", () => {
     expect(await save(page([form], { locks }))).toEqual(["Contact details"]);
     expect(await save(page([form]))).toEqual([]);
     expect(await save(page(all, { locks }))).toEqual([]);
-    ok(await service.publishSiteDesign(o.as, site.id));
+    ok(await publishAnyway(o.as, site.id));
     expect(await save(page([form]))).toEqual(["Contact details"]);
     expect(await save(page(all))).toEqual(["Contact details"]);
   });

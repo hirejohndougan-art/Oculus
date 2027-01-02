@@ -268,6 +268,28 @@ td .check {
   list-style: none;
 }
 
+/* The looks a site can start with, a small picture of each (S-3730). */
+.lookList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.look {
+  display: grid;
+  gap: 8px;
+  cursor: pointer;
+}
+.lookPicture {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+}
+
 /* Checks as a compact list (S-3150): a line each, opened for what was found. */
 .checkRows {
   margin: 0;

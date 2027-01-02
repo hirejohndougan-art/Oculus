@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 6:04 PM CT · Chat with John · Merged: B56 (S-3720, S-3730, S-3740, S-3770, S-3780)
+
+- John: "Yes, merge them". Full test, run 53207514305: 16,347 tests and 87 browser tests passed on PostgreSQL 15 and 19; since then only task numbers and docs changed. No migration. `autopilot/S-3790` (with S-3750 and S-3760) must be brought up to date before it merges: `desktop-cli.ts` and the baseline conflict. MERGED, NOT REVIEWED.
+
 ## 2027-01-01 5:20 PM CT · Chat with John · S-3790 built and held
 
 - The desktop version opens in the person's own browser, in front, and the black window closes. An icon beside the clock opens it again and stops it. A new install asks whether to have people sign in; without an account it just opens. Checked on real Windows 11 and Windows Server 2025 (run 53214691092). Built on S-3760; full test is run 53215378370. No migration.

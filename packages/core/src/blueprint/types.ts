@@ -6,7 +6,7 @@
  * HTML), links (by page or record) and pictures (by record or site picture).
  */
 import type { RichBlock } from "../rich-text.js";
-import type { MenuLink } from "../site-menus.js";
+import type { SiteMenuLink } from "../site-menus.js";
 
 export type SettingType =
   | "text"
@@ -95,7 +95,8 @@ export interface WidgetInfo {
 export type Settings = Readonly<Record<string, unknown>>;
 
 export interface LinkValue {
-  readonly link?: MenuLink;
+  /** As a menu's: a page, a record …, or one of the standard pages (S-3720). */
+  readonly link?: SiteMenuLink;
   /** In place of `link`: a spot on the same page, by its anchor's name. */
   readonly spot?: string;
   /** Opens in a new tab. */

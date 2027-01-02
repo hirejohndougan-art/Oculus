@@ -2,7 +2,7 @@
  * What the drawing of every widget shares (T-199e, T-200): escaping,
  * attributes, links, icons and pictures, and what drawing asks of the site.
  */
-import type { MenuLink } from "../site-menus.js";
+import type { SiteMenuLink } from "../site-menus.js";
 import { ICONS } from "./art.js";
 import { MAX_SPOT } from "./settings.js";
 import type { LinkValue, PictureValue, Settings, TextValue, WidgetElement } from "./types.js";
@@ -60,7 +60,7 @@ export interface DrawSite {
   /** In the editor's canvas: every element is marked, and empty or hidden ones show. */
   readonly editor: boolean;
   /** A link's address, or undefined when it can't be followed (its page or record isn't public). */
-  readonly link: (link: MenuLink) => string | undefined;
+  readonly link: (link: SiteMenuLink) => string | undefined;
   readonly picture: (picture: PictureValue) => DrawnPicture | undefined;
   readonly richText: (content: TextValue) => string;
   readonly name: string;

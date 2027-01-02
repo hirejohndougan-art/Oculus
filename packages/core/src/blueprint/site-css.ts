@@ -324,6 +324,8 @@ export function blueprintFrameCss(contentWidth: string): string {
     "main.blueprint-page{max-width:none;padding:0}",
     `.blueprint-page>:not(.bpb,.site-popup){${width}}`,
     ".blueprint-page>h1{padding-top:2rem}",
+    // Kept for screen readers where the first section stands in its place (S-3720).
+    ".blueprint-page>h1.title-over{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
     ".site-header-bp{display:block;padding:0}",
     ".site-header-bp .bpb,.site-footer .bpb{width:100%}",
     // On the header's and footer's own colours, unless an element has its own.

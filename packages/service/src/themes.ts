@@ -973,7 +973,12 @@ async function checkLiveAccessibility(
   siteId: SiteId,
   menus: Validated<SiteMenus> | undefined,
   hf: Validated<SiteHeaderFooter> | undefined,
-  pages: { readonly published: readonly string[]; readonly every: boolean },
+  pages: {
+    readonly published: readonly string[];
+    readonly every: boolean;
+    /** The header and footer are what is published too. */
+    readonly frame?: boolean;
+  },
   confirmed: ReadonlySet<string>,
   /** The colours of the exhibit published, whose header and menus these are (T-207h). */
   look?: ExhibitLook,
@@ -1006,7 +1011,16 @@ async function checkLiveAccessibility(
     pages.every,
   );
   if (!checked.ok) return UNREADABLE_PAGES();
-  const serious = checked.findings.filter((f) => f.severity === "serious");
+  // A blank is said when what holds it is published, not each time the theme
+  // or a menu is (S-3740).
+  const found = checked.findings.filter(
+    (f) =>
+      f.code !== "blank_left" ||
+      (f.path[0] === "headerFooter"
+        ? pages.frame === true
+        : pages.published.some((id) => f.key === `pages/${id}/blanks`)),
+  );
+  const serious = found.filter((f) => f.severity === "serious");
   if (serious.length > 0) {
     // The first ones are enough to put right: the next publish says what is left (T-208d).
     return {
@@ -1014,7 +1028,7 @@ async function checkLiveAccessibility(
       issues: serious.slice(0, MAX_FINDINGS_SAID).map((f) => issue([...f.path], f.code, f.message)),
     };
   }
-  const findings = inFew(checked.findings);
+  const findings = inFew(found);
   const keys = new Set(findings.map((f) => `${f.code}\u0000${f.key}`));
   if (keys.size === confirmed.size && [...keys].every((k) => confirmed.has(k))) {
     return { ok: true, value: null };
@@ -2503,7 +2517,11 @@ export function themeOperations(run: Runner): ThemeOperations {
           menus,
           hf,
           // A new theme's colours are every page's.
-          { published, every: drafts.some((d) => d.part === "theme") },
+          {
+            published,
+            every: drafts.some((d) => d.part === "theme"),
+            frame: drafts.some((d) => d.part === "header_footer"),
+          },
           confirmed.value,
         );
         if (!checked.ok) return checked;

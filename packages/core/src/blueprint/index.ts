@@ -68,5 +68,6 @@ export type { PageName } from "./draw-parts.js";
 export { DEVICES, type BlueprintDevice } from "./settings.js";
 export { filled, widgetNameOf, widgetSettings } from "./settings.js";
 export type * from "./types.js";
+export { withoutBlanks } from "./empty.js";
 export { pageElements } from "./walk.js";
 export { THEME_FONTS, fontFaces, fontStack, type ThemeFont } from "../theme-color-roles.js";

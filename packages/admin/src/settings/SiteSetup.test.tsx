@@ -5,7 +5,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mayGoOn, suggestedProfiles } from "./SiteSetup";
-import { firstNumber, keyFromName, lookChoices, storedFirstNumber } from "./SiteSetupSteps";
+import { firstNumber, keyFromName, storedFirstNumber } from "./SiteSetupSteps";
+import { lookChoices } from "./SiteLook";
 import {
   checkAddress,
   legalDefaults,

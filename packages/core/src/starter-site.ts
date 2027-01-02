@@ -6,12 +6,12 @@
  * site's design drafts (D-149), so nothing reaches the public site until a
  * manager has filled in the placeholders and published.
  *
- * Twelve pages (About, Collections, Research, Timeline, Archivists,
+ * A home page (S-3720) and twelve more (About, Collections, Research, Timeline, Archivists,
  * Resources, Donate Materials, Contact, "How to read our records", S-426,
  * and the three legal pages; the footer links to the last four by itself),
- * the main and footer menus and a footer. No page at `/`: the built-in home page (search, picture cards,
- * "From the collection", decades; S-189, S-193, T-113) stays the home page
- * until the site adds one of its own. No names, places, images or records:
+ * the main and footer menus and a footer. Until it is published, and on a
+ * site made before S-3720, the built-in home page (S-189, S-193, T-113)
+ * shows. No names, places, images or records:
  * wording in square brackets (`[Your organization's name]`) is for the site
  * to replace, and every collection block draws the site's own public
  * records (search, facets, recent additions, decades).
@@ -32,6 +32,13 @@
  */
 import { PAGE_PARTS } from "./page-part-list.js";
 import { convertLayout } from "./blueprint/convert.js";
+import type {
+  BoxElement,
+  LinkValue,
+  SectionElement,
+  Settings,
+  WidgetElement,
+} from "./blueprint/types.js";
 import { layoutFromBlocks, newNodeId } from "./builder-layout.js";
 import {
   LEGAL_TITLES,
@@ -129,7 +136,7 @@ export function starterSite(newId: () => string): StarterSite {
     string
   >;
   const to = (key: StarterPageKey): MenuItem["link"] => ({ type: "page", pageId: ids[key] });
-  const pages = starterPages(ids);
+  const pages = [homePage(newId(), ids), ...starterPages(ids)];
 
   const standard = (label: string, page: StandardPageKey): SiteMenuEntry => ({
     label,
@@ -208,6 +215,192 @@ export function starterSite(newId: () => string): StarterSite {
 
   return { pages: { pages }, menus, headerFooter };
 }
+
+/**
+ * The home page a new site starts with (S-3720), made in the page builder so
+ * every part of it can be changed: the search box, where to start, its
+ * exhibits, some of its items, its newest records, an invitation to donate,
+ * and its mission and vision. What has nothing to show yet hides by itself.
+ */
+function homePage(id: string, ids: Readonly<Record<StarterPageKey, string>>): SitePage {
+  let made = 0;
+  const nextId = () => `home${String(++made).padStart(3, "0")}`;
+  const sides = (top: number, side = 20) => ({ top, right: side, bottom: top, left: side });
+  const widget = (widgetType: string, settings: Settings): WidgetElement => ({
+    id: nextId(),
+    elType: "widget",
+    widgetType,
+    settings,
+  });
+  const box = (settings: Settings, ...elements: (WidgetElement | BoxElement)[]): BoxElement => ({
+    id: nextId(),
+    elType: "container",
+    settings,
+    elements,
+  });
+  const section = (
+    settings: Settings,
+    column: Settings,
+    ...elements: (WidgetElement | BoxElement)[]
+  ): SectionElement => ({
+    id: nextId(),
+    elType: "section",
+    settings: { gap: "no", padding: sides(56), padding_mobile: sides(36), ...settings },
+    elements: [
+      {
+        id: nextId(),
+        elType: "column",
+        settings: { _column_size: 100, widgets_space: { size: 20 }, ...column },
+        elements,
+      },
+    ],
+  });
+  const heading = (title: string, size: number, more: Settings = {}) =>
+    widget("heading", {
+      title,
+      title_typography: { size: { size }, size_mobile: { size: Math.round(size * 0.8) } },
+      ...more,
+    });
+  const words = (text: string) =>
+    widget("text-editor", { editor: [{ type: "paragraph", runs: [{ text }] }] });
+  const plain = { background: { type: "classic", color: "globals/surface" } };
+  const line = {
+    border: {
+      color: "globals/border",
+      style: "solid",
+      width: { top: 1, right: 1, bottom: 1, left: 1 },
+    },
+  };
+  const card = (icon: string, title: string, description: string, link: LinkValue["link"]) =>
+    widget("icon-box", {
+      icon,
+      title,
+      description,
+      link: { link },
+      link_scope: "box",
+      text_align: "left",
+      box_bg: plain.background,
+      box_border: line.border,
+      box_hover_effect: "lift",
+      content_padding: sides(0, 0),
+      box_padding: sides(24, 22),
+      title_typography: { size: { size: 19 } },
+    });
+  const statement = (title: string, blank: string) =>
+    box(
+      { ...plain, ...line, padding: sides(28, 28), gap: { size: 14 }, hide_empty: "yes" },
+      heading(title, 24),
+      words(blank),
+    );
+  const elements = [
+    // On the footer's colors, which every look has as a readable pair.
+    section(
+      {
+        over_title: "yes",
+        background: { type: "classic", color: "globals/footerBackground" },
+        text_color: "globals/footerText",
+        heading_color: "globals/footerText",
+      },
+      {
+        text_align: "center",
+        padding: sides(0, 230),
+        padding_tablet: sides(0, 60),
+        padding_mobile: sides(0, 0),
+      },
+      heading("Explore the collection", 40),
+      words("Photographs, documents, maps, objects and more."),
+      box(
+        { ...plain, padding: sides(12, 24) },
+        widget("site-search", {
+          label: "Search the collection",
+          link_color: "globals/link",
+          text_color: "globals/text",
+        }),
+      ),
+    ),
+    section(
+      {},
+      { widgets_space: { size: 24 } },
+      heading("Start exploring", 32),
+      box(
+        {
+          display: "grid",
+          grid_columns: 4,
+          grid_columns_tablet: 2,
+          grid_columns_mobile: 1,
+          gap: { size: 24 },
+        },
+        card("search", "Browse", "See everything online, by type, date or subject.", {
+          type: "standard",
+          page: "browse",
+        }),
+        card("archive", "Our collections", "Materials from families, donors and local groups.", {
+          type: "page",
+          pageId: ids.collections,
+        }),
+        card("timeline", "Timeline", "Follow the collection through the years.", {
+          type: "page",
+          pageId: ids.timeline,
+        }),
+        card("users", "Plan your research", "Ask for help, or arrange to see an original.", {
+          type: "page",
+          pageId: ids.research,
+        }),
+      ),
+    ),
+    section({ hide_empty: "yes" }, {}, heading("Online exhibits", 32), widget("exhibit-card", {})),
+    section(
+      { ...plain, hide_empty: "yes" },
+      {},
+      widget("random-items", {
+        heading: "From the collection",
+        count: 6,
+        kind: "object",
+        short_list_mobile: "yes",
+      }),
+    ),
+    section(
+      { hide_empty: "yes" },
+      {},
+      widget("recently-added", {
+        heading: "Recently added",
+        count: 6,
+        short_list_mobile: "yes",
+      }),
+    ),
+    section(
+      plain,
+      {},
+      heading("Do you have a piece of our history?", 32),
+      words(
+        "The collection grows through people who share their family photographs, letters, documents and keepsakes. Tell us what you have, and someone will contact you.",
+      ),
+      widget("button-group", {
+        buttons: [
+          {
+            _id: "offer",
+            icon: "arrow-right",
+            icon_position: "after",
+            text: "Offer materials",
+            variant: "primary",
+            link: { link: { type: "page", pageId: ids.donate } },
+          },
+        ],
+      }),
+    ),
+    section(
+      { hide_empty: "yes" },
+      {},
+      box(
+        { display: "grid", grid_columns: 2, grid_columns_mobile: 1, gap: { size: 24 } },
+        statement("Our mission", "[Your mission statement.]"),
+        statement("Our vision", "[What your organization hopes for.]"),
+      ),
+    ),
+  ];
+  return { id, title: "Home", address: "/", blocks: [], blueprint: { v: 1, elements } };
+}
+
 /** Where each of the starter's pages is. */
 const STARTER_ADDRESSES: Readonly<Record<StarterPageKey, string>> = {
   about: "/about",

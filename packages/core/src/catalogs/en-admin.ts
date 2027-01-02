@@ -8306,6 +8306,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "publish_date.day": "Date",
   "publish_date.time": "Time",
   // Design's frame, Start here and Changes not live yet (S-2800).
+  "design.blanks_lead":
+    "These are still blank, and visitors will see the words in square brackets. Fill them in, or publish anyway:",
+  "design.blanks_open_page": "Open this page",
+  "design.blanks_open_part": "Open the header and footer",
   "design.tab.start": "Start here",
   "design.tab.theme": "Theme",
   "design.tab.colors": "Colors",
@@ -14834,6 +14838,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "It will be at {base}{what}/. Leave it empty to have one made from the name.",
   "sites.new.make": "Make the site",
   "sites.new.made": "{name} is made.",
+  "sites.new.look_later":
+    "Its look couldn't be set, so it has the usual one. Choose another under its Design, Themes.",
   "sites.new.open": "Open {name}",
   "sites.new.set_up": "Its settings",
   "sites.new.done": "Done",

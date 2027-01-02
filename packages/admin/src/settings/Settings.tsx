@@ -45,6 +45,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
+import { LookChooser, USUAL_LOOK, startWithLook, useLooks } from "./SiteLook";
 import styles from "./Settings.module.css";
 import { lazyPart } from "../lazyScreen";
 
@@ -295,7 +296,9 @@ export function SitesSettings() {
   const organizations = organizationsOf(me);
   const [name, setName] = useState("");
   const [organizationId, setOrganizationId] = useState(me.organizationId);
-  const [made, setMade] = useState<{ name: string; publicPath: string | null }>();
+  const [made, setMade] = useState<{ name: string; publicPath: string | null; look: boolean }>();
+  const { choices } = useLooks(me.systemAdmin);
+  const [look, setLook] = useState(USUAL_LOOK);
   const [publicPath, setPublicPath] = useState("");
   // Sites at a path on the admin's address (S-197): one request for the whole list.
   const paths = useQuery({
@@ -304,11 +307,22 @@ export function SitesSettings() {
   });
   const pathBase = paths.data?.base ?? null;
   const create = useMutation({
-    mutationFn: (body: { organizationId: string; name: string; publicPath?: string }) =>
-      api<{ site: { name: string; publicPath?: string | null } }>("/api/sites", { body }),
+    mutationFn: async (body: { organizationId: string; name: string; publicPath?: string }) => {
+      const reply = await api<{ site: { id: string; name: string; publicPath?: string | null } }>(
+        "/api/sites",
+        { body },
+      );
+      const choice = choices.find((c) => c.key === look);
+      return { ...reply, look: await startWithLook(reply.site.id, choice) };
+    },
     onSuccess: async (reply) => {
-      setMade({ name: reply.site.name, publicPath: reply.site.publicPath ?? null });
+      setMade({
+        name: reply.site.name,
+        publicPath: reply.site.publicPath ?? null,
+        look: reply.look,
+      });
       setName("");
+      setLook(USUAL_LOOK);
       setPublicPath("");
       await queries.invalidateQueries({ queryKey: ME_KEY });
       await queries.invalidateQueries({ queryKey: PUBLIC_PATHS_KEY });
@@ -431,6 +445,9 @@ export function SitesSettings() {
             </p>
           )}
         </div>
+        {choices.length === 0 ? null : (
+          <LookChooser choices={choices} chosen={look} onChoose={setLook} />
+        )}
         <Problems error={create.error} />
         {made === undefined ? null : (
           <div aria-live="polite">
@@ -445,6 +462,7 @@ export function SitesSettings() {
                       : `${t("admin.settings.settings.its_public_pages_are_at_path", { pathBase, publicPath: made.publicPath })} `,
               })}
             </Note>
+            {made.look ? null : <Note tone="amber">{t("sites.new.look_later")}</Note>}
           </div>
         )}
         <div className={records.actions}>
