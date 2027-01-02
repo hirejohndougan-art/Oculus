@@ -695,18 +695,37 @@ export async function eraseExhibit(
   await expect(page.getByText(`${name} was erased for good.`)).toBeVisible();
 }
 
+/**
+ * Presses a button that asks the server, and again after a minute when the
+ * answer is "Too many tries": the phone check reads more than 600 times in a
+ * minute, so the change itself can be refused, which the page says (S-3830).
+ */
+async function pressPatiently(page: Page, name: string, done: () => Promise<boolean>) {
+  const button = page.getByRole("button", { name, exact: true });
+  const refused = page.getByText(/Too many tries/);
+  await button.click();
+  await expect
+    .poll(async () => (await done()) || (await refused.count()) > 0, { timeout: 15_000 })
+    .toBe(true);
+  if (await done()) return;
+  await page.waitForTimeout(61_000);
+  await button.click();
+  await expect.poll(done, { timeout: 15_000 }).toBe(true);
+}
+
 /** Moves the exhibit open on its Publish tab, which isn't on the site, to the Trash, and empties that. */
 export async function throwAway(page: Page, siteId: string): Promise<void> {
   await page.getByRole("button", { name: "Move to the Trash" }).click();
-  await page.getByRole("button", { name: "Move it to the Trash" }).click();
-  await expect(page).toHaveURL(/\/design\/exhibits$/);
+  await pressPatiently(page, "Move it to the Trash", () =>
+    Promise.resolve(/\/design\/exhibits$/.test(new URL(page.url()).pathname)),
+  );
   await page.goto(`/sites/${siteId}/design/exhibits?show=trash`);
   const erase = page.getByRole("button", { name: /^Delete forever now: / });
   await expect(erase.first()).toBeVisible();
   for (let left = await erase.count(); left > 0; left -= 1) {
     await erase.first().click();
-    await page.getByRole("button", { name: "Erase it for good" }).click();
-    await expect(page.getByText(/was erased for good\./)).toBeVisible();
+    const erased = page.getByText(/was erased for good\./);
+    await pressPatiently(page, "Erase it for good", async () => (await erased.count()) > 0);
     // The phone check reads more than 600 times in a minute, so the list's own
     // re-read can be refused: it says so, and the minute is waited out.
     const old = page.getByText(/This list couldn't be read again.*Too many tries/);

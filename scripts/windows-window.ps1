@@ -89,7 +89,11 @@ function Select-Window([IntPtr]$h) {
 }
 
 function Get-Middle($element) {
+  # Nothing until it is drawn: its place is then no number, and a click there
+  # was "Cannot convert value NaN" (S-3830). The caller looks again.
   $b = $element.Current.BoundingRectangle
+  if ($b.IsEmpty -or [double]::IsNaN($b.X + $b.Width) -or [double]::IsInfinity($b.X + $b.Width) -or
+      [double]::IsNaN($b.Y + $b.Height) -or [double]::IsInfinity($b.Y + $b.Height)) { return $null }
   return @([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))
 }
 
@@ -135,6 +139,7 @@ function Invoke-Command2($c) {
       foreach ($e in (Get-Elements $root)) {
         if ($e.Current.Name -eq 'Close' -and $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) {
           $at = Get-Middle $e
+          if ($null -eq $at) { continue }
           [Desk]::Click($at[0], $at[1], $false)
           return 'click'
         }
@@ -162,6 +167,11 @@ function Invoke-Command2($c) {
       if ($null -eq $button) { return @{ done = $false; why = 'no taskbar button'; names = $names } }
       $buttonName = $button.Current.Name
       $at = Get-Middle $button
+      for ($i = 0; $null -eq $at -and $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 300
+        $at = Get-Middle $button
+      }
+      if ($null -eq $at) { return @{ done = $false; why = 'the taskbar button has no place'; names = $names } }
       [Desk]::Click($at[0], $at[1], $true)
       $seen = @()
       for ($i = 0; $i -lt 20; $i++) {
@@ -176,6 +186,7 @@ function Invoke-Command2($c) {
             $seen += $name
             if ($name -match '^Close( all)? windows?$') {
               $at = Get-Middle $e
+              if ($null -eq $at) { continue }
               [Desk]::Click($at[0], $at[1], $false)
               return @{ done = $true; button = $buttonName; names = @($name) }
             }
