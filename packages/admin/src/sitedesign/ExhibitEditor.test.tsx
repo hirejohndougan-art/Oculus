@@ -372,7 +372,7 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
     const real = globalThis.fetch;
     vi.stubGlobal("fetch", (...[input, init]: Parameters<typeof fetch>) => {
       const url = input instanceof Request ? input.url : String(input);
-      return url.includes('/pages?')
+      return url.includes("/pages?")
         ? Promise.resolve(Response.json({ error: "rate_limited" }, { status: 429 }))
         : real(input, init);
     });
