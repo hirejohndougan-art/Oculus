@@ -70,7 +70,7 @@ function start(names = ["a", "b", "c"]) {
       const on = cards.filter((c) => c.classList.contains("is-on"));
       expect(on).toHaveLength(1);
       expect(cards.filter((c) => !c.inert)).toEqual(on);
-      return cards.indexOf(on[0]!);
+      return cards.findIndex((c) => on.includes(c));
     },
     press: (key: string, on: Element = document.body) =>
       on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
