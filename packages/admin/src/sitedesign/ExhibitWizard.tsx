@@ -565,6 +565,7 @@ const LAYOUT_WORDS = {
   timeline: ["wizard.kind.timeline", "wizard.kind.timeline_what", "wizard.kind.timeline_for"],
   map_tour: ["wizard.kind.map", "wizard.kind.map_what", "wizard.kind.map_for"],
   one_object: ["wizard.kind.object", "wizard.kind.object_what", "wizard.kind.object_for"],
+  cards: ["wizard.kind.cards", "wizard.kind.cards_what", "wizard.kind.cards_for"],
 } as const;
 
 function FirstStep(props: StepProps & { readonly written: boolean }) {

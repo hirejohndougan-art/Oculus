@@ -360,6 +360,27 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
     ]);
   });
 
+  it("says so when the list can't be read again after a move, rather than show an old one", async () => {
+    serve("");
+    await screen.findByText("3 pages, always on view");
+    await press("Delete: Saving the depot");
+    await press("Delete it");
+    await tab("Trash (1)");
+    await press("Delete forever now: Saving the depot");
+    expect(screen.queryByText(/may be out of date/)).toBeNull();
+    // As when too much was read in the last minute: only the re-read is refused.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (...[input, init]: Parameters<typeof fetch>) => {
+      const url = input instanceof Request ? input.url : String(input);
+      return url.includes('/pages?')
+        ? Promise.resolve(Response.json({ error: "rate_limited" }, { status: 429 }))
+        : real(input, init);
+    });
+    await press("Erase it for good");
+    await screen.findByText("Saving the depot was erased for good.");
+    expect(await screen.findByText(/may be out of date. Too many tries/)).toBeTruthy();
+  });
+
   it("opens a past one as visitors saw it, by a link made for a day", async () => {
     const replace = vi.fn();
     const close = vi.fn();

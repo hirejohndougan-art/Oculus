@@ -265,6 +265,12 @@ function Rows(props: {
   return (
     <section aria-label={t(`exhibits.place.${place}`)}>
       <div aria-live="polite">{said === undefined ? null : <Note tone="green">{said}</Note>}</div>
+      {/* After a move the list is read again; refused, it would still show what has gone. */}
+      {list.error === null ? null : (
+        <Note tone="amber" alert>
+          {t("exhibits.list_old", { problem: problemText(list.error) })}
+        </Note>
+      )}
       <Together
         siteId={siteId}
         place={place}

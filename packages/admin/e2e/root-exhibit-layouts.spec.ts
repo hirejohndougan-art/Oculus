@@ -28,9 +28,10 @@ const LAYOUTS = [
     "[Point out one detail:",
     /^One thing up close/,
   ],
+  ["Cards", "the-story", "The story", "[Name of the item]", /^Cards/],
 ] as const;
 
-test("a new exhibit starts as a photo essay, a timeline, a map tour or one object", async ({
+test("a new exhibit starts as a photo essay, a timeline, a map tour or one object, or as cards", async ({
   page,
   browser,
 }) => {

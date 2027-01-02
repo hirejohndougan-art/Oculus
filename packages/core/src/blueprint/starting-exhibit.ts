@@ -8,6 +8,7 @@
  */
 import type { SiteMenuItem } from "../site-menus.js";
 import type { SitePage } from "../site-pages.js";
+import { CARDS_WIDGET } from "./draw-cards.js";
 import type { BlueprintPage, SectionElement, WidgetElement } from "./types.js";
 
 /**
@@ -23,6 +24,7 @@ export const EXHIBIT_LAYOUTS = Object.freeze([
   "timeline",
   "map_tour",
   "one_object",
+  "cards",
 ] as const);
 export type ExhibitLayout = (typeof EXHIBIT_LAYOUTS)[number];
 export const isExhibitLayout = (value: unknown): value is ExhibitLayout =>
@@ -61,6 +63,13 @@ export interface LayoutWords {
     readonly detail: string;
     readonly meaning: string;
     readonly story: string;
+  };
+  /** One item and its story at a time (S-3800). */
+  readonly cards: {
+    readonly title: string;
+    readonly date: string;
+    readonly name: string;
+    readonly text: string;
   };
 }
 
@@ -121,6 +130,12 @@ export const STARTING_WORDS: StartingWords = Object.freeze<StartingWords>({
       detail: "[Point out one detail: a mark, a repair, a name.]",
       meaning: "What it tells us",
       story: "[Say who used it, and what it says about their lives.]",
+    },
+    cards: {
+      title: "The story",
+      date: "[Year]",
+      name: "[Name of the item]",
+      text: "[Tell its story in a few sentences.]",
     },
   },
 });
@@ -240,6 +255,32 @@ const LAYOUTS: Readonly<{
       [widget("expic2", "image")],
     ),
     section(3, [heading("exmeaning", meaning), words("exstory", story)]),
+  ],
+  // The cards alone, as wide as the window: one fills it.
+  cards: ({ title, date, name, text }) => [
+    {
+      id: "exbody1",
+      elType: "section",
+      settings: { gap: "no", content_width: "full" },
+      elements: [
+        {
+          id: "excolumn",
+          elType: "column",
+          settings: { _column_size: 100, _inline_size: 100 },
+          elements: [
+            widget("excards", CARDS_WIDGET, {
+              label: title,
+              cards: [1, 2, 3].map((n) => ({
+                _id: `excard${String(n)}`,
+                date,
+                title: name,
+                content: [{ type: "paragraph", runs: [{ text }] }],
+              })),
+            }),
+          ],
+        },
+      ],
+    },
   ],
 };
 

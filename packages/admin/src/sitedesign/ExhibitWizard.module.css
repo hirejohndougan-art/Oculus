@@ -355,3 +355,34 @@
   font-weight: 600;
   overflow-wrap: break-word;
 }
+/* One card between its two arrows (S-3800). */
+.deck {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+.one {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1a1a1a;
+  font-weight: 400;
+}
+.small .one .scene {
+  height: 70px;
+}
+.body .one .scene {
+  height: 130px;
+}
+.deckAt {
+  text-align: center;
+}

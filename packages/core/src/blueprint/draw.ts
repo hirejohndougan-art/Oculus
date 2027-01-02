@@ -9,6 +9,7 @@ import { SHAPES } from "./art.js";
 import { drawsNothing, withoutBlanks } from "./empty.js";
 import { colorCss, text } from "./css.js";
 import { CHOSEN_DRAWS } from "./draw-chosen.js";
+import { CARD_DRAWS } from "./draw-cards.js";
 import { CREDIT_DRAWS } from "./draw-credits.js";
 import { SOURCE_DRAWS, pageSources } from "./draw-sources.js";
 import { CONTENT_DRAWS } from "./draw-content.js";
@@ -189,6 +190,7 @@ const DRAWS: Readonly<Record<string, Draw>> = {
   ...CHART_DRAWS,
   ...PATH_DRAWS,
   ...CREDIT_DRAWS,
+  ...CARD_DRAWS,
   ...SOURCE_DRAWS,
 
   heading(s, site, element) {

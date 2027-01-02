@@ -52,7 +52,7 @@ export const GROUPS = [
       "file-download",
     ],
   ],
-  ["exhibits", ["exhibit-pages", "exhibit-card", "credits"]],
+  ["exhibits", ["story-cards", "exhibit-pages", "exhibit-card", "credits"]],
   [
     "photos",
     [

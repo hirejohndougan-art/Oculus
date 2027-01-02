@@ -149,6 +149,8 @@ export interface DrawSite {
     readonly noFigures: string;
     /** In the canvas, a list of sources with none in it yet (S-2750). */
     readonly noSources?: string;
+    /** An exhibit's cards (S-3800). */
+    readonly cards?: CardWords;
     /** Before what a chart shows, and the button that opens its table. */
     readonly chart: (what: string) => string;
     readonly figures: string;
@@ -158,6 +160,19 @@ export interface DrawSite {
     /** A widget's name, for one with nothing in it yet. */
     readonly widget: (name: string) => string;
   };
+}
+
+/** What the buttons of an exhibit's cards say (S-3800). */
+export interface CardWords {
+  /** What the cards are called, when nobody named them. */
+  readonly label: string;
+  readonly back: string;
+  readonly next: string;
+  readonly previousCard: string;
+  readonly nextCard: string;
+  readonly all: string;
+  readonly close: string;
+  readonly again: string;
 }
 
 export type Attributes = Readonly<Record<string, string | number | undefined>>;

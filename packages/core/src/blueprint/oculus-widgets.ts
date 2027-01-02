@@ -211,6 +211,51 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
       step: 1,
     },
   ),
+  // One item and its story at a time (S-3800), drawn by draw-cards.ts.
+  "story-cards": content(
+    "Cards",
+    {
+      name: "cards",
+      type: "repeater",
+      label: "Cards",
+      description:
+        "Each card is one photo and its story. Visitors see one at a time: they press the sides, swipe or use the arrow keys. Here they stand one under another.",
+      title_field: "title",
+      default: [1, 2, 3].map((n) => ({ _id: `card${String(n)}` })),
+      fields: [
+        { name: "image", type: "media", label: "Photo" },
+        {
+          name: "caption",
+          type: "text",
+          label: "Caption",
+          description: "Under the photo. Filled in when you choose one from the archives.",
+        },
+        {
+          name: "alt",
+          type: "text",
+          label: "Photo description",
+          description:
+            "What the photo shows, for people who can't see it. Leave empty for the photo's own description.",
+        },
+        { name: "date", type: "text", label: "Date" },
+        { name: "title", type: "text", label: "Title" },
+        { name: "content", type: "wysiwyg", label: "Story" },
+        { name: "link_text", type: "text", label: "Words of a link" },
+        {
+          name: "link",
+          type: "url",
+          label: "Where the link goes",
+          description: "Such as the item's record.",
+        },
+      ],
+    },
+    {
+      name: "label",
+      type: "text",
+      label: "What the cards are called",
+      description: "Read to people who use a screen reader. Leave empty for \u201cCards\u201d.",
+    },
+  ),
   // Who made an exhibit, paid for it or lent to it (T-207o), drawn by draw-credits.ts.
   credits: content(
     "Credits",
@@ -517,6 +562,19 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   ]),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
   own("oculus-block", "Oculus Block", "box", [], false),
+  // In the theme's own colors, which are checked to be readable: a card is a box of its own.
+  [
+    "story-cards",
+    {
+      title: "Cards",
+      icon: "carousel",
+      type: "widget",
+      categories: ["oculus"],
+      keywords: ["story", "swipe", "slideshow", "deck", "one at a time", "exhibit", "photos"],
+      show: true,
+      sections: ["story-cards", ...SHARED],
+    },
+  ],
 ]);
 
 /** Every widget there is, Blueprint's and Oculus's own. */

@@ -705,20 +705,17 @@ export async function throwAway(page: Page, siteId: string): Promise<void> {
   await expect(erase.first()).toBeVisible();
   for (let left = await erase.count(); left > 0; left -= 1) {
     await erase.first().click();
-    const yes = page.getByRole("button", { name: "Erase it for good" });
-    await yes.click();
-    // The per-session limits are real: when one refuses, wait out the minute and press it again.
-    const refused = page.getByText(/Too many tries/);
+    await page.getByRole("button", { name: "Erase it for good" }).click();
+    await expect(page.getByText(/was erased for good\./)).toBeVisible();
+    // The phone check reads more than 600 times in a minute, so the list's own
+    // re-read can be refused: it says so, and the minute is waited out.
+    const old = page.getByText(/This list couldn't be read again.*Too many tries/);
     await expect
-      .poll(async () => (await erase.count()) === left - 1 || (await refused.count()) > 0)
-      .toBe(true)
-      .catch(async () => {
-        const said = await page.locator("main").innerText();
-        throw new Error(`The exhibit wasn't erased. The page says: ${said.slice(0, 1500)}`);
-      });
-    if ((await refused.count()) > 0) {
+      .poll(async () => (await erase.count()) === left - 1 || (await old.count()) > 0)
+      .toBe(true);
+    if ((await old.count()) > 0) {
       await page.waitForTimeout(61_000);
-      await yes.click();
+      await page.reload();
     }
     await expect(erase).toHaveCount(left - 1);
   }

@@ -233,7 +233,7 @@ The page builder's stylesheet (S-1290) is kept by those rules as well, in
 and footer: locking the site takes it away with the rest. Its address carries
 its content's version (`site/blueprint.css?v=…`). The other scripts and styles
 a page may load (`tags.js`, `insights.js`, `in-person.css`, `exhibit-cards.css`,
-`exhibit-cards.js`, `live-map.js`, `live-map.css`) hold nothing private and are kept with `site.css`. A site's own icon is linked at its
+`exhibit-cards.js`, `cards.js`, `live-map.js`, `live-map.css`) hold nothing private and are kept with `site.css`. A site's own icon is linked at its
 version, so it is kept with the site's pictures.
 
 This works for every site with a public address, whether its name is in

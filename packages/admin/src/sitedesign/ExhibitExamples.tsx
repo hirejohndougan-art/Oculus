@@ -151,6 +151,16 @@ export function LayoutPicture(props: { readonly layout: ExhibitLayout }) {
         <Lines n={4} />
       </span>
     ),
+    cards: (
+      <span className={styles.deck}>
+        <span>‹</span>
+        <span className={styles.one}>
+          <Scene of="train" />
+          <Lines n={3} />
+        </span>
+        <span>›</span>
+      </span>
+    ),
   }[props.layout];
   return (
     <span className={styles.small} aria-hidden="true">
@@ -308,6 +318,22 @@ export function PageExample(props: {
           {said("wizard.example.object_detail")}
         </div>
       </div>
+    ),
+    cards: (
+      <>
+        <div className={styles.deck}>
+          <span aria-hidden="true">‹</span>
+          <div className={styles.one}>
+            <Scene of="train" />
+            <div>
+              <strong>{t("wizard.example.event_two")}</strong>
+              {said("wizard.example.photo_two")}
+            </div>
+          </div>
+          <span aria-hidden="true">›</span>
+        </div>
+        <p className={styles.deckAt}>{t("wizard.example.card_of")}</p>
+      </>
     ),
   };
   return (

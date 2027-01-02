@@ -8997,6 +8997,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "wizard.example.object": "La antigua estación",
   "wizard.example.object_built": "Construida: 1902",
   "wizard.example.object_detail": "[Señale un detalle: una marca, un arreglo, un nombre.]",
+  "wizard.example.card_of": "2 de 3",
   "wizard.exhibit.title": "Crear una exhibición",
   "wizard.exhibit.step_name": "Nombre",
   "wizard.exhibit.step_opening": "Página de apertura",
@@ -9049,6 +9050,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "wizard.kind.object": "Una cosa de cerca",
   "wizard.kind.object_what": "Una foto grande, sus datos y lo que nos cuenta.",
   "wizard.kind.object_for": "una carta, una herramienta, un edificio",
+  "wizard.kind.cards": "Tarjetas",
+  "wizard.kind.cards_what":
+    "Una foto y su historia a la vez. Los visitantes pulsan los lados o deslizan.",
+  "wizard.kind.cards_for": "un conjunto de objetos, una historia contada en imágenes",
   "wizard.kind.good_for": "Sirve para: {what}",
   "wizard.exhibit.header_ask": "Elija el encabezado",
   "wizard.exhibit.header_what":
@@ -9109,6 +9114,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibits.start.object_detail": "[Señale un detalle: una marca, una reparación, un nombre.]",
   "exhibits.start.object_meaning": "Lo que nos cuenta",
   "exhibits.start.object_story": "[Diga quién lo usó y qué dice de su vida.]",
+  "exhibits.start.cards_title": "La historia",
+  "exhibits.start.cards_name": "[Nombre del objeto]",
+  "exhibits.start.cards_text": "[Cuente su historia en unas frases.]",
   "exhibits.start.introduction": "[Diga en unas frases de qué trata esta exhibición.]",
   "exhibits.start.first_text": "[Empiece aquí la historia.]",
   "exhibits.start.introduction_name": "Introducción",
@@ -9116,6 +9124,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibits.find": "Buscar una exhibición",
   "exhibits.find_hint": "Parte de su título",
   "exhibits.none_found": "Ninguna exhibición coincide. Pruebe con otra palabra.",
+  "exhibits.list_old":
+    "No se pudo volver a leer esta lista, así que puede no estar al día. {problem}",
   "part_picker.type": "Escriba parte de su nombre",
   "part_picker.none": "Nada coincide. Pruebe con otra palabra.",
   "part_picker.gone": "Una que ya no existe",

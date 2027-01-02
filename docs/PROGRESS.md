@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 9:24 PM CT · Chat with John · S-3800 built and merged: the Cards exhibit style
+
+- A sixth way to start an exhibit page, and an element in the page builder: one photo and its story at a time. Without scripts the cards are a plain list. The exhibit's opening page is the title card the mockup had. Full test is run 53231223330. No migration.
+
 ## 2027-01-01 6:04 PM CT · Chat with John · Merged: B56 (S-3720, S-3730, S-3740, S-3770, S-3780)
 
 - John: "Yes, merge them". Full test, run 53207514305: 16,347 tests and 87 browser tests passed on PostgreSQL 15 and 19; since then only task numbers and docs changed. No migration. `autopilot/S-3790` (with S-3750 and S-3760) must be brought up to date before it merges: `desktop-cli.ts` and the baseline conflict. MERGED, NOT REVIEWED.

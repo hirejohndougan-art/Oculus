@@ -2339,6 +2339,8 @@ export function layout(
   const turning = [builtHeader, page.main].some((part) =>
     String(part ?? "").includes(' data-turns="'),
   );
+  // An exhibit's cards (S-3800): what makes them a deck, where there are any.
+  const cards = String(page.main).includes(" data-cards>");
   /** The footer the site made: its built one, or its blocks and menu. */
   const ownFooter = html`${
     built?.blueprint?.footer !== undefined
@@ -2426,6 +2428,7 @@ export function layout(
           </footer>
         </div>
         ${turning ? html`<script src="/site/slides.js?v=${blueprintEngine().SLIDES_VERSION}"></script>` : ""}
+        ${cards ? html`<script src="/site/cards.js?v=${blueprintEngine().CARDS_VERSION}"></script>` : ""}
       </body>
     </html> `;
 }
@@ -14501,6 +14504,16 @@ export function publicPages(options: PublicPageOptions): {
           siteOf(request);
           await loadBlueprintEngine();
           return blueprintEngine().SLIDES_ASSET;
+        },
+      },
+      // What makes an exhibit's cards a deck (S-3800), linked only by a page that has some.
+      {
+        method: "GET",
+        path: "/site/cards.js",
+        handler: async (request) => {
+          siteOf(request);
+          await loadBlueprintEngine();
+          return blueprintEngine().CARDS_ASSET;
         },
       },
       // Visitor analytics (T-203, D-970): the script a counted page loads, its

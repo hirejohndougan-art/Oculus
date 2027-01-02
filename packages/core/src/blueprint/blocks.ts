@@ -329,6 +329,17 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
           link(e.link, words(e.name), ["logos", i, "link"]);
         });
         return;
+      case "story-cards":
+        entries(s.cards).forEach((e, i) => {
+          const image = e.image as PictureValue | undefined;
+          const content = (Array.isArray(e.content) ? e.content : []) as TextValue;
+          if (image)
+            add(pictureBlock(image, words(e.alt) || words(image.alt)), ["cards", i, "image"]);
+          title(e.title, "h2", "h2", ["cards", i, "title"]);
+          if (content.length > 0) add({ type: "richtext", content }, ["cards", i, "content"]);
+          link(e.link, words(e.link_text), ["cards", i, "link"]);
+        });
+        return;
       case "credits":
         if (words(s.heading))
           add({ type: "heading", level: 2, text: words(s.heading) }, ["heading"]);

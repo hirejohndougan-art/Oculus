@@ -874,7 +874,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // kept in Oculus (D-289) are path sites too (S-233).
     if ($pathSite === null || $pathSite['name'] === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
-        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/lists.js', 'site/year-map.js', 'site/tour.js', 'site/old-map.js', 'site/old-map.css', 'site/live-map.js', 'site/live-map.css', 'site/exhibit.js', 'site/tags.js', 'site/in-person.css', 'site/insights.js', 'site/exhibit-cards.css', 'site/exhibit-cards.js', 'site/slides.js'], true)) return;
+        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/lists.js', 'site/year-map.js', 'site/tour.js', 'site/old-map.js', 'site/old-map.css', 'site/live-map.js', 'site/live-map.css', 'site/exhibit.js', 'site/tags.js', 'site/in-person.css', 'site/insights.js', 'site/exhibit-cards.css', 'site/exhibit-cards.js', 'site/slides.js', 'site/cards.js'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
         // Oculus checked the version against the bytes it made; the copy
         // is of what visitors get, so it is never checked here again.
