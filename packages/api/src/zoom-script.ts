@@ -48,11 +48,67 @@
 export const ZOOM_SCRIPT = `"use strict";
 (function () {
   var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^(?:(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*){1,5}\\/touch|\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
-  // Once a tile fails, no viewer on the page asks for more (S-181): on a host
-  // where each request is a process of its own and images are made in
-  // process (no tiles), a page of scans would otherwise send a hundred
-  // requests the host refuses, taking the pictures down with them.
-  var tilesOff = false;
+  // A few tiles at a time, the middle of the view first (S-3820): each one is
+  // made when it is asked for, and a host makes only a few at once, so asking
+  // for a whole view together had some refused. One refused is asked for
+  // twice more, a little later.
+  var AT_ONCE = 3, AGAIN = [2000, 6000];
+  // Once a tile fails all its tries and none has ever come, no viewer on the
+  // page asks for more (S-181): on a host where each request is a process of
+  // its own and images are made in process (no tiles), a page of scans would
+  // otherwise send a hundred requests the host refuses, taking the pictures
+  // down with them.
+  var tilesOff = false, tilesCame = false, asking = 0, line = [];
+  function askTiles() {
+    while (!tilesOff && asking < AT_ONCE && line.length) {
+      var tile = line.shift();
+      if (!tile.parentNode || tile.asked) continue;
+      tile.asked = tile.busy = true;
+      asking++;
+      tile.src = tile.getAttribute("data-src");
+    }
+  }
+  function newTile(url) {
+    var tile = document.createElement("img"), tries = 0;
+    tile.className = "zoom-tile";
+    tile.alt = "";
+    tile.draggable = false;
+    tile.setAttribute("data-src", url);
+    tile.onload = function () {
+      asking--;
+      tile.busy = false;
+      tilesCame = true;
+      tile.style.visibility = "";
+      askTiles();
+    };
+    // A tile the server can't make is hidden, never shown broken: the
+    // picture underneath stays in view, only less sharp.
+    tile.onerror = function () {
+      asking--;
+      tile.busy = false;
+      tile.style.visibility = "hidden";
+      if (tries < AGAIN.length) {
+        setTimeout(function () {
+          tile.asked = false;
+          if (tile.parentNode) line.push(tile);
+          askTiles();
+        }, AGAIN[tries]);
+      } else if (!tilesCame) tilesOff = true;
+      tries++;
+      askTiles();
+    };
+    return tile;
+  }
+  // Out of view: its turn goes to another, and a request still on its way is given up.
+  function dropTile(tile) {
+    if (tile.parentNode) tile.parentNode.removeChild(tile);
+    tile.onload = tile.onerror = null;
+    if (tile.busy) {
+      asking--;
+      tile.busy = false;
+      tile.removeAttribute("src");
+    }
+  }
   var FILE = /^(?:(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*){1,5}\\/touch|\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}$/;
   function whole(value) {
     return /^[1-9][0-9]{0,5}$/.test(value || "") ? Number(value) : 0;
@@ -638,7 +694,7 @@ export const ZOOM_SCRIPT = `"use strict";
           ? W
           : whole(picture.getAttribute("width"));
       var noTiles = alone || tilesOff || onScreen <= sharp * 1.05;
-      var f = alone ? 1 : factorFor(), R = (T || W) * f, wanted = {}, count = 0;
+      var f = alone ? 1 : factorFor(), R = (T || W) * f, wanted = {}, count = 0, fresh = [];
       var i0 = Math.max(0, Math.floor((midX - hx) / R)), i1 = Math.min(Math.ceil(W / R) - 1, Math.floor((midX + hx) / R));
       var j0 = Math.max(0, Math.floor((midY - hy) / R)), j1 = Math.min(Math.ceil(H / R) - 1, Math.floor((midY + hy) / R));
       // None asked for (the cleanup below removes any shown): see noTiles.
@@ -649,16 +705,9 @@ export const ZOOM_SCRIPT = `"use strict";
           var url = service + "/" + rx + "," + ry + "," + rw + "," + rh + "/" + Math.ceil(rw / f) + ",/0/default.jpg";
           var tile = tiles[url];
           if (!tile) {
-            tile = document.createElement("img");
-            tile.className = "zoom-tile";
-            tile.alt = "";
-            tile.draggable = false;
-            // A tile the server can't make (S-181: a host where images are
-            // made in process makes no zoom tiles) is hidden, never shown
-            // broken: the picture underneath stays in view, only less sharp.
-            tile.onerror = function () { this.style.visibility = "hidden"; tilesOff = true; };
-            tile.src = url;
-            tiles[url] = tile;
+            tile = tiles[url] = newTile(url);
+            tile.far = Math.abs(rx + rw / 2 - midX) + Math.abs(ry + rh / 2 - midY);
+            fresh.push(tile);
           }
           if (tile.parentNode !== layer) layer.appendChild(tile);
           place(tile, (rx - x) * scale, (ry - y) * scale, rw * scale, rh * scale);
@@ -668,10 +717,13 @@ export const ZOOM_SCRIPT = `"use strict";
       }
       for (var key in tiles) {
         if (!wanted[key]) {
-          if (tiles[key].parentNode === layer) layer.removeChild(tiles[key]);
+          dropTile(tiles[key]);
           delete tiles[key];
         }
       }
+      fresh.sort(function (a, b) { return a.far - b.far; });
+      line = fresh.concat(line);
+      askTiles();
       var shown = Math.round((scale / fit()) * 100);
       status.textContent = word(figure, "zoomed", "Zoomed to {percent}%").replace("{percent}", String(shown));
       if (percent) percent.textContent = shown + "%";

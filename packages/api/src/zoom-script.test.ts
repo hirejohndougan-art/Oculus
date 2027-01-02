@@ -71,7 +71,7 @@ function open(): void {
 /** The tile requests now in the viewer, each checked against the Image API's rules. */
 function tiles(width = WIDTH, height = HEIGHT): string[] {
   return [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile")].map((img) => {
-    const src = img.getAttribute("src") ?? "";
+    const src = img.getAttribute("data-src") ?? "";
     expect(src.startsWith(`${SERVICE}/`)).toBe(true);
     const [region = "", size = "", rotation = "", image = ""] = src
       .slice(SERVICE.length + 1)
@@ -288,7 +288,7 @@ describe("the deep-zoom viewer (T-058d, S-429)", () => {
     open();
     expect(document.querySelector(".zoom-view")).not.toBeNull();
     const srcs = [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile")].map(
-      (img) => img.getAttribute("src") ?? "",
+      (img) => img.getAttribute("data-src") ?? "",
     );
     expect(srcs.length).toBeGreaterThan(0);
     for (const src of srcs) expect(src.startsWith(`${service}/`)).toBe(true);
@@ -299,7 +299,7 @@ describe("the deep-zoom viewer (T-058d, S-429)", () => {
     open();
     expect(document.querySelector(".zoom-view")).not.toBeNull();
     const srcs = [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile")].map(
-      (img) => img.getAttribute("src") ?? "",
+      (img) => img.getAttribute("data-src") ?? "",
     );
     expect(srcs.length).toBeGreaterThan(0);
     for (const src of srcs) expect(src.startsWith(`${service}/`)).toBe(true);
@@ -360,16 +360,72 @@ describe("the deep-zoom viewer (T-058d, S-429)", () => {
     expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
   });
 
-  it("asks for no more tiles once one fails (S-181)", () => {
+  /** The tiles asked for and not yet answered. */
+  const asked = () => [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile[src]")];
+
+  it("asks for three tiles at a time, the middle first, and the next as each comes (S-3820)", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
     open();
-    const first = document.querySelector<HTMLImageElement>("img.zoom-tile");
-    expect(first).not.toBeNull();
-    first?.dispatchEvent(new Event("error"));
-    button("Zoom in")?.click();
-    expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
-    // Zooming still works on the picture underneath.
-    expect(status()).toMatch(/^Zoomed to \d+%$/);
+    expect(tiles()).toHaveLength(6);
+    const first = asked();
+    expect(first).toHaveLength(3);
+    // 1,300 by 700: the middle column's two are nearer the middle than any other.
+    expect(first.map((t) => t.getAttribute("src"))).toContain(
+      `${SERVICE}/512,0,512,512/512,/0/default.jpg`,
+    );
+    first[0]?.dispatchEvent(new Event("load"));
+    expect(asked()).toHaveLength(4);
+    first[1]?.dispatchEvent(new Event("load"));
+    first[2]?.dispatchEvent(new Event("load"));
+    expect(asked()).toHaveLength(6);
+  });
+
+  it("asks again for a tile refused, and zooming goes on (S-3820)", () => {
+    vi.useFakeTimers();
+    try {
+      load(pageOf(serviceOf(WIDTH, HEIGHT)));
+      open();
+      const [refused, second, third] = asked();
+      refused?.dispatchEvent(new Event("error"));
+      expect(refused?.style.visibility).toBe("hidden");
+      // Another has its turn meanwhile.
+      expect(asked()).toHaveLength(4);
+      second?.dispatchEvent(new Event("load"));
+      third?.dispatchEvent(new Event("load"));
+      const again = vi.fn();
+      if (refused !== undefined) {
+        Object.defineProperty(refused, "src", { configurable: true, set: again });
+      }
+      for (const tile of asked().slice(3)) tile.dispatchEvent(new Event("load"));
+      vi.advanceTimersByTime(2000);
+      expect(again).toHaveBeenCalledExactlyOnceWith(refused?.getAttribute("data-src"));
+      refused?.dispatchEvent(new Event("load"));
+      expect(refused?.style.visibility).toBe("");
+      button("Zoom in")?.click();
+      expect(document.querySelectorAll("img.zoom-tile").length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for no more tiles once one fails every try and none has come (S-181)", () => {
+    vi.useFakeTimers();
+    try {
+      load(pageOf(serviceOf(WIDTH, HEIGHT)));
+      open();
+      const first = asked()[0];
+      for (const wait of [2000, 6000]) {
+        for (const tile of asked()) tile.dispatchEvent(new Event("error"));
+        vi.advanceTimersByTime(wait);
+      }
+      first?.dispatchEvent(new Event("error"));
+      button("Zoom in")?.click();
+      expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
+      // Zooming still works on the picture underneath.
+      expect(status()).toMatch(/^Zoomed to \d+%$/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks for the original again, twice at most, when it fails too (S-181)", () => {

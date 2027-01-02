@@ -2105,6 +2105,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         reply.status(result.status);
         return { error: result.code };
       case "busy":
+        // Why a piece wasn't made, when the decoder said (S-3820): the
+        // Problems list only ever counted it.
+        if (result.renderCode !== undefined) {
+          log({ event: "service_error", operation: "iiif", name: `busy:${result.renderCode}` });
+        }
         throw new Refusal(503, "busy");
       case "missing_copy":
         log({ event: "service_error", operation: "iiif", name: "missing_copy" });
