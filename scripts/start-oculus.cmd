@@ -1,12 +1,12 @@
 @echo off
-rem Starts Oculus on this computer and opens it in your browser (T-056, D-088).
-rem Double-click this file, or make a desktop shortcut to it. This window
-rem closes once Oculus runs; its icon beside the clock opens it again and
-rem stops it (S-3790). The very first time it also sets up Oculus's
-rem database (T-057) and asks a few questions. The first time, and after each
-rem update, it builds Oculus first, which takes a few minutes; it installs
-rem what Oculus needs (from the internet) only when an update changes that.
-rem If Oculus is already running, it just opens it (S-034e).
+rem Starts Oculus and opens it in your browser (S-3790).
+rem Double-click this file, or a shortcut to it. This window closes once
+rem Oculus runs; its icon by the clock opens it and stops it. The very
+rem first time it also sets up Oculus's database and asks a few questions.
+rem The first time, and after each update, it builds Oculus first, a few
+rem minutes; it installs what Oculus needs (from the internet) only when
+rem an update changes that. If Oculus runs already, it just opens it.
+rem Keep this size (S-2037)
 setlocal
 cd /d "%~dp0.."
 

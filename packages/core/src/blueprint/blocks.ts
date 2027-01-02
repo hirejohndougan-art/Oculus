@@ -75,7 +75,7 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
     };
     const link = (value: unknown, label: string, key: readonly (string | number)[]) => {
       const to = (value as LinkValue | undefined)?.link;
-      if (to) add({ type: "links", items: [{ label, link: to }] }, key);
+      if (to) add({ type: "links", items: [{ label, link: to as MenuItem["link"] }] }, key);
     };
     const entries = (value: unknown): readonly Settings[] =>
       Array.isArray(value) ? (value as readonly Settings[]) : [];
@@ -131,7 +131,9 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
         const name = element.widgetType === "button-group" ? "buttons" : "items";
         const items: MenuItem[] = entries(s[name]).flatMap((e) => {
           const to = (e.link as LinkValue | undefined)?.link;
-          return to ? [{ label: words(e.aria) || words(e.text), link: to }] : [];
+          return to
+            ? [{ label: words(e.aria) || words(e.text), link: to as MenuItem["link"] }]
+            : [];
         });
         if (items.length > 0) add({ type: "links", items }, [name]);
         return;

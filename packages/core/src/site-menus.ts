@@ -278,8 +278,8 @@ export function checkMenuLink(
   }
 }
 
-/** One link of a menu, checked: a standard page (T-205c), or what `checkMenuLink` allows. */
-function checkSiteMenuLink(
+/** One link of a menu or a built page, checked: a standard page (T-205c), or what `checkMenuLink` allows. */
+export function checkSiteMenuLink(
   value: unknown,
   path: (string | number)[],
   issues: Issue[],

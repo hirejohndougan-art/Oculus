@@ -1648,9 +1648,9 @@ export function siteCss(look: Look): string {
     // Search: centered, a wide box, and the advanced search (S-193).
     `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};margin:${unit(1.25)} auto}.page-search{max-width:48rem}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
     `.site-search input,.page-search input{flex:1 1 26rem;min-width:0;box-sizing:border-box;font:inherit;font-size:1.1rem;padding:${unit(0.7)} ${unit(1)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
-    `.site-search button,.page-search button,.adv-go button{font:inherit;font-weight:700;padding:${unit(0.7)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
+    `.site-search button,.page-search button,.adv-go button{font:inherit;margin-top:0;font-weight:700;padding:${unit(0.7)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     `.search-advanced-link{text-align:center;margin:${unit(0.5)} 0 0;font-size:0.95rem}`,
-    `.advanced-search{margin:0 auto ${unit(1.5)};text-align:left}.page-search~.advanced-search{max-width:48rem}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
+    `.home-search+.advanced-search{margin-top:${unit(0.75)}}.advanced-search{margin:0 auto ${unit(1.5)};text-align:left}.page-search~.advanced-search{max-width:48rem}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
     `.adv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:${unit(0.25)} ${unit(1)};margin-top:${unit(0.75)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.adv-field{margin:0}.adv-field label{display:block;font-weight:600;margin-bottom:${unit(0.25)}}.adv-field input,.adv-field select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.5)} ${unit(0.6)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}.adv-go{grid-column:1/-1;text-align:center;margin:${unit(0.5)} 0 0}`,
     // The browse page's page numbers (S-193).
@@ -1817,7 +1817,7 @@ export function siteCss(look: Look): string {
     `button{font:inherit;font-weight:600;color:${color(c.onAccent)};background:${color(c.accent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};margin-top:${unit(0.75)};cursor:pointer}`,
     `.error{color:${color(c.highlight)};font-weight:600}`,
     `.site-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)}}`,
-    `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:none}`,
+    `.site-header .site-nav :is(a,summary){font-family:${font(look.fonts.heading)};font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:none}`,
     // No line under the menu's names (John, 2026-12-26, S-2100) but where they are pointed at or tabbed to.
     ".site-header .site-nav summary{text-decoration:none}.site-header .site-nav :is(a,summary):is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:0.2em}",
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
@@ -3625,7 +3625,7 @@ export function sitePage(
   // among the page's blocks (`pageBlocksWithGlobals`), as its records were read.
   const shownNow = {
     language: look.language,
-    href: (l: MenuItem["link"]) => hrefOf(l, records, found.pageAddresses),
+    href: (l: SiteMenuLink) => hrefOf(l, records, found.pageAddresses),
     images,
     media,
     records,
@@ -3766,7 +3766,7 @@ export function sitePage(
             <p class="muted">
               ${pt(look.language, "public.lessons.from_site", { site: look.siteName, address: `${origin ?? ""}${page.address}` })}
             </p>`
-        : html`<h1>${page.title}</h1>
+        : html`<h1${overTitle(page) ? html` class="title-over"` : ""}>${page.title}</h1>
             ${exhibit.top} ${lesson?.top} ${blocks} ${lesson?.bottom}
             ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
             ${exhibit.bottom}${popup}${readsExhibit(found, blocks) ? exhibitScript(look.language) : ""}`,
@@ -3806,6 +3806,11 @@ export function sitePage(
         : {}),
     },
   );
+}
+
+/** Whether the page's first section hides the title above it (S-3720): only screen readers get it. */
+function overTitle(page: SitePage): boolean {
+  return page.blueprint?.elements[0]?.settings.over_title === "yes";
 }
 
 /** Whether an exhibit's page has anything its script serves: a picture to open, or a link to a record. */

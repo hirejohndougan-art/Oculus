@@ -4,6 +4,26 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 6:04 PM CT · Chat with John · Merged: B56 (S-3720, S-3730, S-3740, S-3770, S-3780)
+
+- John: "Yes, merge them". Full test, run 53207514305: 16,347 tests and 87 browser tests passed on PostgreSQL 15 and 19; since then only task numbers and docs changed. No migration. `autopilot/S-3790` (with S-3750 and S-3760) must be brought up to date before it merges: `desktop-cli.ts` and the baseline conflict. MERGED, NOT REVIEWED.
+
+## 2027-01-01 5:20 PM CT · Chat with John · S-3790 built and held
+
+- The desktop version opens in the person's own browser, in front, and the black window closes. An icon beside the clock opens it again and stops it. A new install asks whether to have people sign in; without an account it just opens. Checked on real Windows 11 and Windows Server 2025 (run 53214691092). Built on S-3760; full test is run 53215378370. No migration.
+
+## 2027-01-01 5:10 PM CT · Chat with John · B56 built and held: what a new site starts with
+
+- S-3720, S-3730, S-3740, and two more he asked for: the menu (S-3770) and the desktop version keeping up (S-3780). Both versions are built from `main`; the one thing behind was that a site made while the desktop's Oculus was open had no public pages until it was started again. Held on `autopilot/list-b56`; full test is run 53207514305. No migration.
+
+## 2027-01-01 4:20 PM CT · Chat with John · S-3760 built and held
+
+- The desktop version goes straight in for the one person who uses it. With two accounts, or a second step of their own, it asks as before; a server never does this. Tried in a browser. Built on S-3750; full test of both is run 53208027375. No migration.
+
+## 2027-01-01 3:40 PM CT · Chat with John · S-3750 built and held
+
+- The live site's scheduled backups failed for want of a database sign-in. The Backups page now takes it, on any server, or uses the one saved for updates once told to. A schedule never saved backs up everything, and Updates is the first of Settings' tabs. Tried in a browser against a real database. The desktop version's background job gets the owner's address too, which it never had. Full test is run 53203693839. No migration.
+
 ## 2027-01-01 2:56 PM CT · Chat with John · Merged: S-3610, review run F57's fixes (John: "Merge")
 
 - The full test passed on PostgreSQL 15 and 19 (run 53183605534): 16,337 tests and 87 browser tests. Main had gained only docs. Baseline 16,333 to 16,337. No migration. S-139 and S-140 stay held.

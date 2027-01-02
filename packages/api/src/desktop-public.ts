@@ -166,9 +166,10 @@ export interface HeldPublicPorts extends PublicListeners {
   readonly held: readonly number[];
   /**
    * Hands every connection from now on to `server` (the admin's, already
-   * listening). Until then, and after `close`, connections are refused.
+   * listening, unless `listening` is false: one that only answers these
+   * ports, S-3780). Until then, and after `close`, connections are refused.
    */
-  attach(server: HttpServer): void;
+  attach(server: HttpServer, options?: { readonly listening?: boolean }): void;
 }
 
 /**
@@ -185,9 +186,10 @@ export async function holdPublicPorts(
   const sockets = new Set<Socket>();
   let target: HttpServer | undefined;
   let closing = false;
+  let unheard = false;
   const onSocket = (socket: Socket) => {
     // Not attached yet, or closing: no connection is taken.
-    if (closing || target?.listening !== true) {
+    if (closing || target === undefined || (!target.listening && !unheard)) {
       socket.destroy();
       return;
     }
@@ -213,8 +215,9 @@ export async function holdPublicPorts(
   }
   return {
     held,
-    attach(server) {
+    attach(server, { listening = true } = {}) {
       target = server;
+      unheard = !listening;
     },
     close() {
       closing = true;
@@ -264,6 +267,11 @@ export function openPublicSiteRoute(options: {
   readonly ownHost: string;
   /** Site ID → public origin, as the launcher serves them. */
   readonly origins: ReadonlyMap<string, string>;
+  /**
+   * Starts serving a site made since Oculus opened (S-3780), so it needn't
+   * be closed first: its public origin, or undefined when it can't be.
+   */
+  readonly start?: (siteId: string) => Promise<string | undefined>;
   /** Opens the address; `false` (or a promise of it) says the browser could not be started. */
   readonly open: (url: string) => boolean | Promise<boolean> | undefined;
   readonly clock?: () => number;
@@ -299,8 +307,9 @@ export function openPublicSiteRoute(options: {
       ) {
         throw new Refusal(400, "bad_body");
       }
-      const origin = options.origins.get(siteId);
-      if (origin === undefined) throw new Refusal(404, "not_found");
+      if (!options.origins.has(siteId) && options.start === undefined) {
+        throw new Refusal(404, "not_found");
+      }
       let mine: readonly { readonly siteId: string }[];
       try {
         mine = await sitesForPerson(options.db, resolved.session.userId);
@@ -312,6 +321,16 @@ export function openPublicSiteRoute(options: {
       const now = clock();
       if (now - (last.get(siteId) ?? -Infinity) < 1000) throw new Refusal(429, "rate_limited");
       last.set(siteId, now);
+      let origin = options.origins.get(siteId);
+      if (origin === undefined) {
+        try {
+          origin = await options.start?.(siteId);
+        } catch {
+          options.log?.("open_public_site_not_started");
+          throw new Refusal(503, "unavailable");
+        }
+        if (origin === undefined) throw new Refusal(404, "not_found");
+      }
       let started: boolean | undefined;
       try {
         started = await options.open(

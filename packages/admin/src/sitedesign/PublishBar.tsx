@@ -6,8 +6,9 @@
  */
 import { useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { useParams } from "react-router";
 import { ApiError } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
@@ -63,18 +64,47 @@ export function usePublishing(props: {
   };
 }
 
+/** Where a blank still to fill in is changed (S-3740): its page, or the header and footer. */
+function blankPlace(
+  siteId: string | undefined,
+  found: Confirmation["confirm"][number] | undefined,
+) {
+  if (siteId === undefined || found?.code !== "blank_left") return undefined;
+  const design = `/sites/${encodeURIComponent(siteId)}/design`;
+  const page = /^pages\/([0-9a-f-]{36})\/blanks$/.exec(found.key)?.[1];
+  return page === undefined
+    ? { href: `${design}/headers-footers`, words: t("design.blanks_open_part") }
+    : { href: `${design}/pages/${page}`, words: t("design.blanks_open_page") };
+}
+
 /** The warnings, and publishing all the same. */
 export function PublishWarnings(props: { readonly of: ReturnType<typeof usePublishing> }) {
   const { warnings, pending, back, anyway } = props.of;
+  const { siteId } = useParams();
   if (warnings === undefined) return null;
+  const blanks = warnings.confirm.some((c) => c.code === "blank_left");
+  const others = warnings.confirm.some((c) => c.code !== "blank_left");
   return (
     <div role="alert">
       <Note tone="amber">
-        {t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
+        {blanks && !others
+          ? t("design.blanks_lead")
+          : t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
         <ul className={records.issues}>
-          {warnings.messages.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
+          {warnings.messages.map((line, i) => {
+            const to = blankPlace(siteId, warnings.confirm[i]);
+            return (
+              <li key={i}>
+                {line}
+                {to === undefined ? null : (
+                  <>
+                    {" "}
+                    <TextLink href={to.href}>{to.words}</TextLink>
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </Note>
       <div className={settings.row}>

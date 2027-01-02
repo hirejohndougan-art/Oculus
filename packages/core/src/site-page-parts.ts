@@ -297,6 +297,15 @@ export const STANDARD_PAGES = Object.freeze([
 export type StandardPage = (typeof STANDARD_PAGES)[number];
 export type StandardPageKey = StandardPage["key"];
 
+/** Whether a built page may link to this one (S-3720): one Oculus makes on every site, never hidden. */
+export function isAlwaysThere(key: string): boolean {
+  return (
+    STANDARD_PAGES.some(
+      (p) => p.key === key && p.kind === "built_in" && /^\/[a-z]/.test(p.address),
+    ) && !(HIDEABLE_PAGE_KEYS as readonly string[]).includes(key)
+  );
+}
+
 /** The standard pages a site may hide; the others are always on. */
 export const HIDEABLE_PAGE_KEYS = Object.freeze([
   "map",

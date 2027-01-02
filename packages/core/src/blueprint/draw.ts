@@ -6,6 +6,7 @@
  * Blueprint's own answers.
  */
 import { SHAPES } from "./art.js";
+import { drawsNothing, withoutBlanks } from "./empty.js";
 import { colorCss, text } from "./css.js";
 import { CHOSEN_DRAWS } from "./draw-chosen.js";
 import { CREDIT_DRAWS } from "./draw-credits.js";
@@ -122,6 +123,7 @@ function drawElement(element: PageElement, site: DrawSite): string {
   if (!site.editor && yes(s, "_draft")) return "";
   if (element.elType === "widget") return drawWidget(element, s, site);
   const children = drawBlueprint(element.elements, site);
+  if (!site.editor && drawsNothing(element, children)) return "";
   if (element.elType === "section") {
     const tag = oneOf(s.html_tag, TAGS, element.isInner ? "div" : "section");
     const classes = [
@@ -370,5 +372,7 @@ export function drawBlueprint(elements: readonly PageElement[], site: DrawSite):
     headings: site.headings ?? pageHeadings(elements),
     sources: site.sources ?? pageSources(elements, site),
   };
-  return elements.map((element) => drawElement(element, known)).join("");
+  // A section inside has its own blanks left out by the one around it.
+  const shown = site.editor || site.headings !== undefined ? elements : withoutBlanks(elements);
+  return shown.map((element) => drawElement(element, known)).join("");
 }

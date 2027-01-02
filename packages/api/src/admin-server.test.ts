@@ -227,6 +227,26 @@ describe("the startup checks", () => {
     }
   });
 
+  it("gives the desktop version every page and action the server has (S-3780)", async () => {
+    const routesOf = async (desktop: boolean) => {
+      const app = await buildAdminServer({
+        db,
+        env: DEV,
+        adminFiles: files,
+        housekeeping: false,
+        ...(desktop ? { desktop: true, desktopOpensPublicSites: true } : {}),
+      });
+      try {
+        return app.printRoutes({ commonPrefix: false });
+      } finally {
+        await app.close();
+      }
+    };
+    const server = await routesOf(false);
+    expect(server).toContain("sites");
+    expect(await routesOf(true)).toBe(server);
+  });
+
   it("refuses to start when another server on this computer uses the files folder with another database", async () => {
     // A first start binds the folder (and notes this server).
     const first = await buildAdminServer({ db, env: DEV, adminFiles: files });

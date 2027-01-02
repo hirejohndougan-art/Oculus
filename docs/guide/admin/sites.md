@@ -14,7 +14,9 @@ The first site is made by `npm run setup`. After that, sites are made in the adm
 
 **Manage sites**, under the site's name at the top of the menu, lists the sites you manage; a system manager sees every site. Each shows its web address, how many records it has, who manages it and who can see it.
 
-- **Make a site** needs a name. A site manager needs nobody's approval: they become the new site's manager, and it starts **closed to visitors** until they open it in its settings.
+- **Make a site** needs a name. A site manager needs nobody's approval: they become the new site's manager, and it starts **closed to visitors** until they open it in its settings. Pick its **look** there too, from a small picture of each; it can be changed later under **Design**.
+- A new site starts with a full **home page**, made in the page builder so you can change any of it: a search box, four cards on where to start, your exhibits, some of your items, the newest ones, an invitation to offer materials, and your mission and vision. A part with nothing in it yet doesn't show to visitors.
+- The words in [square brackets] on its pages and in its footer are yours to fill in. **Publish** lists the ones still there, with a link to each place, and lets you publish anyway.
 - **Rename** changes the name everywhere. **Change address** changes the site's name in its web address; links to the old one are sent on.
 - **Settings and who can see it** opens the site's own settings, where it is opened or closed to visitors.
 

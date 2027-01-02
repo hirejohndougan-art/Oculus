@@ -468,6 +468,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let countsDb: Database | undefined;
   let publicListeners: HeldPublicPorts | undefined;
   let app: FastifyInstance | undefined;
+  /** The servers of sites made while Oculus was open, each with its port (S-3780). */
+  const late: { readonly app: FastifyInstance; readonly held: HeldPublicPorts }[] = [];
   let window: WindowProcess | undefined;
   let tray: Tray | undefined;
   try {
@@ -705,6 +707,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         const merged = { ...savedPublicPorts, ...ports };
         if (JSON.stringify(merged) !== JSON.stringify(savedPublicPorts ?? {})) {
           writeDesktopSettings(folder, { publicPorts: merged });
+          savedPublicPorts = merged;
         }
         // Held before the server is built (T-071 review, item 1): only the
         // sites whose port is held are given to it and shown.
@@ -749,7 +752,45 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         return { proof: instanceProof(token, challenge) };
       },
     };
-    const build = (sites: readonly { siteId: string; origin: string }[]) => {
+    // Each site's public origin; one made while Oculus is open is added when
+    // it is first opened (S-3780), as on a server it is there at once.
+    const origins = new Map<string, string>();
+    let starting: Promise<unknown> = Promise.resolve();
+    const startSite = (siteId: string): Promise<string | undefined> => {
+      const next = starting.then(async () => {
+        const known = origins.get(siteId);
+        if (known !== undefined) return known;
+        const site = (await desktopSites(writer)).find((s) => s.id === siteId);
+        if (site === undefined) return undefined;
+        const ports = await assignPublicPorts([site.id], savedPublicPorts, port);
+        const sitePort = ports[site.id] ?? 0;
+        savedPublicPorts = { ...savedPublicPorts, ...ports };
+        writeDesktopSettings(folder, { publicPorts: savedPublicPorts });
+        const held = await holdPublicPorts([sitePort]);
+        if (!held.held.includes(sitePort)) {
+          await held.close();
+          return undefined;
+        }
+        const origin = publicOriginFor(sitePort);
+        try {
+          // A server of its own that only this port reaches; the jobs that run
+          // now and then stay with the first.
+          const own = await build([{ siteId, origin }], false);
+          late.push({ app: own, held });
+          await own.ready();
+          held.attach(own.server, { listening: false });
+        } catch (error) {
+          await held.close();
+          throw error;
+        }
+        origins.set(siteId, origin);
+        out(`Public site "${site.name}": ${origin}/`);
+        return origin;
+      });
+      starting = next.catch(() => undefined);
+      return next;
+    };
+    const build = (sites: readonly { siteId: string; origin: string }[], housekeeping = true) => {
       const serverEnv: Record<string, string | undefined> = {
         ...env,
         ...desktopBackupSettings(env, url, ownerUrl),
@@ -777,27 +818,31 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         // S-3760 (D-1510): nobody is asked to sign in, unless desktop.json says so.
         desktopOpens: !askForPassword,
         desktopNoAccount: noAccount,
-        extraRoutes: withPublic
-          ? [
-              instanceRoute,
-              openPublicSiteRoute({
-                db: writer,
-                ownHost,
-                origins: new Map(sites.map((s) => [s.siteId, s.origin])),
-                open: (address) => {
-                  if (options.openDefault === undefined) return tryOpenDefault(address);
-                  options.openDefault(address);
-                  return true;
-                },
-                log: (code) => {
-                  err(`Opening a public site failed (${code}).`);
-                },
-              }),
-            ]
-          : [instanceRoute],
+        ...(housekeeping ? {} : { housekeeping: false }),
+        extraRoutes:
+          publicDb !== undefined && housekeeping
+            ? [
+                instanceRoute,
+                openPublicSiteRoute({
+                  db: writer,
+                  ownHost,
+                  origins,
+                  start: startSite,
+                  open: (address) => {
+                    if (options.openDefault === undefined) return tryOpenDefault(address);
+                    options.openDefault(address);
+                    return true;
+                  },
+                  log: (code) => {
+                    err(`Opening a public site failed (${code}).`);
+                  },
+                }),
+              ]
+            : [instanceRoute],
         ...(withPublic && publicDb !== undefined && countsDb !== undefined
-          ? { publicDb, countsDb, desktopOpensPublicSites: true }
+          ? { publicDb, countsDb }
           : {}),
+        ...(publicDb === undefined ? {} : { desktopOpensPublicSites: true }),
         ...(options.adminDir === undefined ? {} : { adminDir: options.adminDir }),
         // The last GitHub check and hidden notices survive a restart (S-143),
         // in the settings folder, readable by the person only.
@@ -822,6 +867,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     }
     await app.listen({ host: "127.0.0.1", port });
     if (publicSites.length > 0 && publicListeners !== undefined) {
+      for (const s of publicSites) origins.set(s.siteId, s.origin);
       publicListeners.attach(app.server);
       for (const site of publicSites) {
         out(`Public site "${site.name}": ${site.origin}/`);
@@ -910,13 +956,18 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     }
     // The public ports stop taking connections first; closing the admin's
     // server ends the idle ones, and any left are ended after it.
-    const publicClosed = publicListeners?.close();
+    const publicClosed = Promise.all([
+      publicListeners?.close(),
+      ...late.map((l) => l.held.close()),
+    ]);
     try {
       await app?.close();
+      for (const l of late) await l.app.close();
     } catch {
       // Closing is best effort; the process ends next.
     }
     publicListeners?.destroy();
+    for (const l of late) l.held.destroy();
     try {
       await publicClosed;
     } catch {

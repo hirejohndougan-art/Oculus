@@ -472,6 +472,43 @@ describe("publishing", () => {
     ]);
   });
 
+  it("says which blanks visitors would see, with a link to each place (S-3740)", async () => {
+    const page = "0190a000-0000-7000-8000-0000000000aa";
+    const blank = (key: string, message: string) => ({
+      path: ["confirm", "blank_left", key],
+      code: "needs_confirmation",
+      message,
+    });
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: DRAFT({}) } }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: [
+        409,
+        {
+          error: "confirmation_required",
+          issues: [
+            blank(`pages/${page}/blanks`, 'Page "About" still has a blank: [Phone number]'),
+            blank("headerFooter/footer/blanks", "Footer still has a blank: [Email address]"),
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/themes`);
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("visitors will see the words in square brackets");
+    expect(alert.textContent).not.toContain("accessibility check");
+    expect(alert.textContent).toContain("[Phone number]");
+    expect(screen.getByRole("link", { name: "Open this page" }).getAttribute("href")).toBe(
+      `${DESIGN}/pages/${page}`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Open the header and footer" }).getAttribute("href"),
+    ).toBe(`${DESIGN}/headers-footers`);
+    expect(screen.getByRole("button", { name: "Publish anyway" })).toBeTruthy();
+  });
+
   it("lists serious problems as things to fix, with no way to publish past them (T-083)", async () => {
     const draft: unknown = DRAFT({});
     const sent = server({

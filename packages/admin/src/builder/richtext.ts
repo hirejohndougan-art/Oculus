@@ -13,6 +13,7 @@
  * - A backslash keeps the next mark as it is: `\*`, `\[`, `\]`, `\\`.
  */
 import "./words";
+import { STANDARD_PAGES, isAlwaysThere } from "@oculus/core/standard-page-list";
 import { t } from "../i18n";
 import type { SitePage } from "../sitedesign/types";
 
@@ -22,6 +23,9 @@ export type RichLink =
   | { readonly type: "search"; readonly query: string }
   | { readonly type: "page"; readonly pageId: string }
   | { readonly type: "url"; readonly url: string };
+
+/** A link of an element (S-3720): also to a page Oculus makes on every site, such as Browse. */
+export type ElementLink = RichLink | { readonly type: "standard"; readonly page: string };
 
 export interface RichRun {
   readonly text: string;
@@ -62,13 +66,25 @@ export function readTarget(target: string, pages: readonly LinkedPage[]): RichLi
   return undefined;
 }
 
+/** The same for an element's link, which may go to `/browse` and the other pages every site has. */
+export function readElementTarget(
+  target: string,
+  pages: readonly LinkedPage[],
+): ElementLink | undefined {
+  const where = target.trim();
+  const known = STANDARD_PAGES.find((p) => p.address === where && isAlwaysThere(p.key));
+  return known === undefined ? readTarget(target, pages) : { type: "standard", page: known.key };
+}
+
 /** A link as typed text. */
-export function writeTarget(link: RichLink, pages: readonly LinkedPage[]): string {
+export function writeTarget(link: ElementLink, pages: readonly LinkedPage[]): string {
   switch (link.type) {
     case "home":
       return "/";
     case "url":
       return link.url;
+    case "standard":
+      return STANDARD_PAGES.find((p) => p.key === link.page)?.address ?? "/";
     case "record":
       return `record:${link.recordId}`;
     case "search":

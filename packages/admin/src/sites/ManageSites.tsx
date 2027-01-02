@@ -21,6 +21,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Confirm, refused } from "../people/shared";
 import { when } from "../people/types";
 import { TextInput } from "../records/controls";
+import { LookChooser, USUAL_LOOK, startWithLook, useLooks } from "../settings/SiteLook";
 import { SitePublicPath, type PublicPaths } from "../settings/SitePublicPath";
 import { MANAGED_SITES_KEY, whyNot, type ManagedSite, type ManagedSites } from "./model";
 
@@ -90,6 +91,8 @@ function NewSite(props: { readonly data: ManagedSites; readonly onDone: () => vo
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const change = useChange();
+  const { choices } = useLooks(data.systemManager);
+  const [look, setLook] = useState(USUAL_LOOK);
   const [made, setMade] = useState<{ siteId: string; name: string }>();
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -101,8 +104,11 @@ function NewSite(props: { readonly data: ManagedSites; readonly onDone: () => vo
           ...(address.trim() === "" ? {} : { publicPath: address.trim() }),
         },
       });
+      const choice = choices.find((c) => c.key === look);
+      const dressed = await startWithLook(reply.site.id, choice);
       setMade({ siteId: reply.site.id, name: reply.site.name });
-      return t("sites.new.made", { name: reply.site.name });
+      const said = t("sites.new.made", { name: reply.site.name });
+      return dressed ? said : `${said} ${t("sites.new.look_later")}`;
     });
   }
   return (
@@ -136,6 +142,9 @@ function NewSite(props: { readonly data: ManagedSites; readonly onDone: () => vo
               />
             )}
           </div>
+          {choices.length === 0 ? null : (
+            <LookChooser choices={choices} chosen={look} onChoose={setLook} />
+          )}
           <div className={styles.actions}>
             <Button type="submit" isDisabled={change.busy || name.trim() === ""}>
               {t("sites.new.make")}

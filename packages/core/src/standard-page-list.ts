@@ -7,6 +7,7 @@ export {
   KEPT_PAGES,
   STANDARD_PAGES,
   hiddenPagesOf,
+  isAlwaysThere,
   isHideablePageKey,
   keptPageAt,
   standardPage,

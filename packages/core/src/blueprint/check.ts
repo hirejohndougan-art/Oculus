@@ -7,7 +7,8 @@
 import { isRecordId } from "../record-id-pattern.js";
 import { isPlainObject, issue, shown, textProblem, type Issue, type Validated } from "../issues.js";
 import { checkRichText } from "../rich-text.js";
-import { checkMenuLink } from "../site-menus.js";
+import { checkSiteMenuLink } from "../site-menus.js";
+import { isAlwaysThere } from "../site-page-parts.js";
 import { THEME_COLOR_ROLES, THEME_FONTS } from "../theme-color-roles.js";
 import { ICON_NAMES } from "./data.js";
 import {
@@ -330,7 +331,10 @@ function checkLinkValue(
       refuse("an anchor's name (small letters, numbers and dashes), and nothing else.");
     return;
   }
-  checkMenuLink(value.link, [...path, "link"], issues);
+  const link = checkSiteMenuLink(value.link, [...path, "link"], issues);
+  // A page a site may hide is linked from its menu, which leaves it out then.
+  if (link?.type === "standard" && !isAlwaysThere(link.page))
+    refuse("a link to a page every site has, such as Browse or Search.");
   if (value.external !== undefined && value.external !== true)
     issues.push(issue([...path, "external"], "invalid_value", "A new tab is true, or left out."));
 }

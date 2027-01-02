@@ -8479,6 +8479,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "header.versions.open": "Versiones anteriores de estos menús y su encabezado",
   "publish_date.day": "Fecha",
   "publish_date.time": "Hora",
+  "design.blanks_lead":
+    "Esto sigue en blanco, y los visitantes verán las palabras entre corchetes. Complételo o publique de todos modos:",
+  "design.blanks_open_page": "Abrir esta página",
+  "design.blanks_open_part": "Abrir el encabezado y el pie",
   "design.tab.start": "Empezar aquí",
   "design.tab.theme": "Tema",
   "design.tab.colors": "Colores",
@@ -16684,6 +16688,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Estará en {base}{what}/. Déjelo vacío para que se forme a partir del nombre.",
   "sites.new.make": "Crear el sitio",
   "sites.new.made": "{name} está creado.",
+  "sites.new.look_later":
+    "No se pudo aplicar su apariencia, así que tiene la habitual. Elija otra en su Diseño, Temas.",
   "sites.new.open": "Abrir {name}",
   "sites.new.set_up": "Su configuración",
   "sites.new.done": "Listo",
